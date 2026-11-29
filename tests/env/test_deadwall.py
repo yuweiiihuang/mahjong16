@@ -1,6 +1,8 @@
+import pytest
+
 from domain import Mahjong16Env
 from domain.rules import Ruleset
-from domain.tiles import Tile
+from domain.tiles import Tile, flower_ids
 from tests.helpers.tile_pool import TilePool
 
 def test_deadwall_fixed_flow():
@@ -22,10 +24,13 @@ def test_deadwall_fixed_flow():
     assert done, "應因尾牌留置而流局"
     assert sum(rew) == 0  # 樣板結算：流局全 0
 
-def test_deadwall_gang_plus_one():
-    # 一槓一：base=16，每有 1 槓增加 1 留置
+@pytest.mark.parametrize("mode,wall_len,can_gang", [
+    ("fixed", 16, False), ("fixed", 17, True),
+    ("gang_plus_one", 17, False), ("gang_plus_one", 18, True),
+])
+def test_claimed_kong_needs_a_replacement_tile(mode, wall_len, can_gang):
     env = Mahjong16Env(
-        Ruleset(include_flowers=False, dead_wall_mode="gang_plus_one", dead_wall_base=16,
+        Ruleset(include_flowers=False, dead_wall_mode=mode, dead_wall_base=16,
                 allow_upstream_gang=True),
         seed=2,
     )
@@ -70,10 +75,34 @@ def test_deadwall_gang_plus_one():
         Tile.E, Tile.S, Tile.W, Tile.P,
     ])
 
-    env.wall = pool.remaining()
-    # 讓牆剩 17 張；反應中產生 1 槓 → 補摸時也應因 16+1=17 留置而流局
-    env.wall = env.wall[:17]
-    # P0 丟 X → P1 宣告 GANG；其他家無法改變結果，立即補摸。
-    obs, _, _, _ = env.step({"type": "DISCARD", "tile": int(X), "from": "hand"})
-    obs, _, done, _ = env.step({"type": "GANG"})
-    assert done, "因一槓一（16+1）而無法補摸，應流局"
+    env.wall = pool.remaining()[:wall_len]
+    env.step({"type": "DISCARD", "tile": int(X), "from": "hand"})
+    gang = {"type": "GANG"}
+    assert (gang in env.legal_actions()) == can_gang
+    if can_gang:
+        _, _, done, _ = env.step(gang)
+        assert not done
+        assert env.players[1].drawn is not None
+
+
+def test_flower_drawn_as_the_last_tile_is_kept_and_the_hand_is_drawn():
+    env = Mahjong16Env(
+        Ruleset(include_flowers=True, dead_wall_mode="fixed", dead_wall_base=16), seed=3,
+    )
+    env.reset()
+    pid = env.turn
+    nxt = env.seating_order[(env._seat_index[pid] + 1) % env.rules.n_players]
+    flower = next(tile for tile in env.wall if tile in flower_ids())
+    tiles = [tile for tile in env.wall if tile not in flower_ids()]
+    env.wall = tiles[:16] + [flower]  # The next draw pops the flower; no replacement remains.
+    me = env.players[pid]
+    if me.drawn is not None:
+        env.step({"type": "DISCARD", "tile": me.drawn, "from": "drawn"})
+    else:
+        env.step({"type": "DISCARD", "tile": me.hand[0], "from": "hand"})
+    while env.phase == "REACTION" and not env.done:
+        env.step({"type": "PASS"})
+
+    assert env.done and env.winner is None
+    assert flower in env.players[nxt].flowers
+    assert len(env.wall) == 16

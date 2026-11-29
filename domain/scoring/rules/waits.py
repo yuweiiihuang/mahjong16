@@ -35,7 +35,7 @@ def apply_waits_rules(
     """Apply rules related to waits and tenpai states."""
 
     player = state.player
-    if bool(getattr(player, "declared_ting", None)) or state.win.tenpai_before_draw:
+    if bool(getattr(player, "declared_ting", None)):
         acc.add("ting")
 
     win_tile_id = state.win.win_tile_id

@@ -54,7 +54,8 @@ class ReactionMixin:
         if (not ting_locked) and self.rules.allow_pong and player_state.hand.count(tile) >= 2:
             acts.append({"type": "PONG"})
         if ((not ting_locked) and self.rules.allow_gang and player_state.hand.count(tile) >= 3
-                and (not from_upstream or self.rules.allow_upstream_gang)):
+                and (not from_upstream or self.rules.allow_upstream_gang)
+                and self._can_replace_kong()):
             acts.append({"type": "GANG"})
         if self.rules.allow_hu and is_win_16(player_state.hand + [tile], player_state.melds, self.rules):
             acts.append({"type": "HU"})

@@ -39,6 +39,11 @@ class MahjongEnvironment(TableSetupMixin, ReactionMixin, TurnLoopMixin):
     def _can_draw_from_wall(self) -> bool:
         return len(self.wall) > self._dead_wall_reserved()
 
+    def _can_replace_kong(self) -> bool:
+        """Check whether a draw remains after reserving tiles for the proposed kong."""
+        extra = self.rules.dead_wall_mode == "gang_plus_one"
+        return len(self.wall) > self._dead_wall_reserved() + extra
+
     # ====== API ======
     def reset(self) -> Observation:
         self._reset_round_state()

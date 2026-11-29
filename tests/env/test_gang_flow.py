@@ -112,7 +112,7 @@ def test_kakan_triggers_qiang_gang_and_ron():
 @pytest.mark.parametrize("kind", ["ANGANG", "KAKAN"])
 @pytest.mark.parametrize("use_drawn", [False, True])
 @pytest.mark.parametrize("exhausted", [False, True])
-def test_self_kong_preserves_unconsumed_tiles(kind, use_drawn, exhausted):
+def test_self_kong_requires_replacement_and_preserves_other_tiles(kind, use_drawn, exhausted):
     env = force_reset_env(include_flowers=False)
     pool = TilePool(include_flowers=False)
     player = env.players[0]
@@ -132,10 +132,15 @@ def test_self_kong_preserves_unconsumed_tiles(kind, use_drawn, exhausted):
         player.drawn = retained[-1]
     env.wall = pool.remaining()
     move_tile_to_tail(env.wall, Tile.D9)
+    kong = {"type": kind, "tile": int(Tile.W6)}
     if exhausted:
         env.wall = env.wall[:env.rules.dead_wall_base]
+        assert kong not in env.legal_actions()
+        with pytest.raises(AssertionError):
+            env.step(kong, pid=0)
+        return
 
-    env.step({"type": kind, "tile": int(Tile.W6)}, pid=0)
+    env.step(kong, pid=0)
     while env.phase == "REACTION" and not env.done:
         env.step({"type": "PASS"})
 
@@ -144,14 +149,11 @@ def test_self_kong_preserves_unconsumed_tiles(kind, use_drawn, exhausted):
         "type": kind, "tiles": [int(Tile.W6)] * 4,
         "from_pid": None if kind == "ANGANG" else 2,
     }]
-    assert env.done == exhausted
-    if exhausted:
-        assert player.drawn is None
-    else:
-        assert player.drawn == int(Tile.D9)
-        env.step({"type": "DISCARD", "tile": int(Tile.D9), "from": "drawn"}, pid=0)
-        assert sorted(player.hand) == sorted(retained)
-        assert player.river == [int(Tile.D9)]
+    assert not env.done
+    assert player.drawn == int(Tile.D9)
+    env.step({"type": "DISCARD", "tile": int(Tile.D9), "from": "drawn"}, pid=0)
+    assert sorted(player.hand) == sorted(retained)
+    assert player.river == [int(Tile.D9)]
 
 
 def test_scoring_flags_qiang_gang_and_gang_shang():

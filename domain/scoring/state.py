@@ -36,7 +36,6 @@ class WinState:
     ron_tile: Optional[int]
     ron_tile_idx: Optional[int]
     win_tile_id: Optional[int]
-    tenpai_before_draw: bool
     waits_for_du: List[int]
     waits_for_du_set: Set[int]
 
@@ -164,15 +163,6 @@ def build_state(ctx: ScoringContext) -> DerivedScoringState:
             pass
     counts16 = _counts34(base_hand_for_waits)
 
-    tenpai_before_draw = False
-    waits_for_du: List[int] = []
-    if tsumo:
-        try:
-            tenpai_before_draw = bool(
-                waits_for_hand_16(list(hand), melds_dicts, ctx.rules, exclude_exhausted=True)
-            )
-        except Exception:
-            tenpai_before_draw = False
     try:
         waits_for_du = waits_for_hand_16(
             base_hand_for_waits,
@@ -211,7 +201,6 @@ def build_state(ctx: ScoringContext) -> DerivedScoringState:
         ron_tile=ron_tile,
         ron_tile_idx=ron_tile_idx,
         win_tile_id=win_tile_id,
-        tenpai_before_draw=tenpai_before_draw,
         waits_for_du=waits_for_du,
         waits_for_du_set=waits_for_du_set,
     )
