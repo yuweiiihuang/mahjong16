@@ -238,3 +238,20 @@ def test_ping_hu_and_concealed_triplets_use_one_decomposition(
 
     assert {item["key"] for item in breakdown[0]} == {"menqing", expected_key}
     assert rewards[0] == expected_total
+
+
+@pytest.mark.parametrize("declared", [False, True])
+def test_ting_tai_requires_a_declared_ting_even_on_self_draw(declared):
+    env, _ = _prepare_env()
+    table = load_scoring_assets("zhaishenye", None)  # A profile where 聽牌 is worth 2 tai.
+    env.winner = 0
+    env.win_source = "TSUMO"
+    pool = TilePool(include_flowers=False)
+    env.players[0].hand = pool.take(_ALL_CHOWS)
+    env.players[0].drawn = pool.take([Tile.B5])[0]
+    env.players[0].declared_ting = declared
+    env.wall = pool.remaining()
+
+    _, breakdown = score_with_breakdown(ScoringContext.from_env(env, table))
+
+    assert ("ting" in {item["key"] for item in breakdown[0]}) is declared

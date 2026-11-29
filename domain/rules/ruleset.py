@@ -31,8 +31,7 @@ class Ruleset:
       include_flowers: Whether to include flowers in the wall and auto-replace.
       n_players: Number of players (default 4).
       initial_hand: Initial concealed tiles per player (16 for Taiwan variant).
-      max_rounds: Max number of rounds (not enforced by the environment yet).
-      allow_chi/pong/gang/hu/zimo/ting: Action toggles.
+      allow_chi/pong/gang/hu/ting: Action toggles. `allow_hu` covers both ron and self-draw.
       allow_upstream_gang: Allow an exposed kong on the upstream player's discard.
       allow_immediate_kakan_after_pong: Allow added kongs before the next normal draw.
       allow_same_tile_discard_after_chi: Allow discarding the just-claimed tile kind.
@@ -50,14 +49,12 @@ class Ruleset:
     include_flowers: bool | None = None
     n_players: int = 4
     initial_hand: int = 16
-    max_rounds: int = 1
 
     # 動作開關
     allow_chi: bool = True
     allow_pong: bool = True
     allow_gang: bool = True
     allow_hu: bool = True
-    allow_zimo: bool = True
     allow_ting: bool = True
     allow_upstream_gang: bool = False
     allow_immediate_kakan_after_pong: bool = False

@@ -6,6 +6,7 @@ from typing import Iterable, Sequence
 from ..breakdown import ScoreAccumulator
 from ..state import DerivedScoringState
 from ..score_types import ScoringContext
+from .base import add_dealer_tai
 
 
 ZHENG_FLOWER_MAP = {
@@ -88,6 +89,7 @@ def apply_flowers_rules(
             acc.add("qi_qiang_yi")
         else:
             acc.add(str(flower_win_type))
+        add_dealer_tai(ctx, acc)
         return False
 
     flowers = state.flowers

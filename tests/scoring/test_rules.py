@@ -173,7 +173,6 @@ def _win_state(
     ron_tile: int | None = None,
     ron_tile_idx: int | None = None,
     win_tile_id: int | None = None,
-    tenpai_before_draw: bool = False,
     waits_for_du: Sequence[int] | None = None,
 ) -> WinState:
     waits = list(waits_for_du or [])
@@ -184,7 +183,6 @@ def _win_state(
         ron_tile=ron_tile,
         ron_tile_idx=ron_tile_idx,
         win_tile_id=win_tile_id,
-        tenpai_before_draw=tenpai_before_draw,
         waits_for_du=waits,
         waits_for_du_set=set(waits),
     )
@@ -550,3 +548,15 @@ def test_di_and_ren_hu_require_winner_before_first_discard_without_claims(
 
     keys = {item["key"] for item in acc.to_breakdown()[ctx.winner]}
     assert keys & {"tian_hu", "di_hu", "ren_hu"} == ({expected} if expected else set())
+
+
+def test_dealer_flower_win_keeps_dealer_tai():
+    ctx = _make_context(flower_win_type="ba_xian", winner_is_dealer=True, dealer_streak=1)
+    state = _state(ctx, hand=_hand_state(), win=_win_state())
+    acc = _acc(ctx)
+
+    assert apply_flowers_rules(ctx, state, acc) is False
+
+    breakdown = acc.to_breakdown()[ctx.winner]
+    assert _points(breakdown, "ba_xian") == SCORING_VALUES["ba_xian"]
+    assert _points(breakdown, "dealer") == 3  # 1 dealer tai + 2 for one consecutive win

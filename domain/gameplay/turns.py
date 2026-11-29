@@ -161,7 +161,7 @@ class TurnLoopMixin:
         return is_win_16(me.hand + [me.drawn], me.melds, self.rules)
 
     def _angang_candidates(self, pid: int) -> List[int]:
-        if not self.rules.allow_gang:
+        if not self.rules.allow_gang or not self._can_replace_kong():
             return []
         me = self.players[pid]
         all_tiles = list(me.hand) + ([me.drawn] if me.drawn is not None else [])
@@ -172,7 +172,7 @@ class TurnLoopMixin:
         return [tile for tile in seen if not is_flower(tile) and all_tiles.count(tile) >= 4]
 
     def _kakan_candidates(self, pid: int) -> List[int]:
-        if not self.rules.allow_gang:
+        if not self.rules.allow_gang or not self._can_replace_kong():
             return []
         me = self.players[pid]
         if me.pong_waiting_draw:

@@ -44,11 +44,15 @@ def apply_base_rules(
     if getattr(ctx, "win_by_qiang_gang", False):
         acc.add("qiang_gang")
 
+    add_dealer_tai(ctx, acc)
+    return True
+
+
+def add_dealer_tai(ctx: ScoringContext, acc: ScoreAccumulator) -> None:
+    """Award the winning dealer one tai plus two per consecutive dealer win."""
     if ctx.winner_is_dealer:
         try:
             n = int(getattr(ctx, "dealer_streak", 0) or 0)
         except Exception:
             n = 0
         acc.add("dealer", base=(2 * n + 1))
-
-    return True
