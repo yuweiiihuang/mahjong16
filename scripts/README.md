@@ -32,7 +32,7 @@
   - `--matches`：同一組合重複對局次數，預設 1。
   - `--seed`：整體隨機種子（座位洗牌、對局種子）；相同種子可重現整個聯賽。
   - `--scoring-profile`（別名 `--profile`）：選擇 `configs/scoring/profiles/` 的台數表。
-  - `--rule-profile`：選擇 `configs/rules/profiles/` 的花牌、尾牌等規則。
+  - `--rule-profile`：選擇 `configs/rules/profiles/` 的花牌、殘牌等規則。
   - `--base-points` / `--tai-points`：底分／每台分數，預設 100／20。
   - `--json-out`：將彙整後的統計輸出為 JSON，內容含執行設定與各 bot 指標。
   - `--quiet`：只輸出最後的排名表，不逐場列印戰果。
@@ -65,7 +65,7 @@
   - `--seed`：設定隨機種子，確保重現性。
   - `--skip-scoring`：跳過計分階段，只測量環境模擬速度。
   - `--scoring-profile`：選擇 `configs/scoring/profiles/` 的台數表（無 `--profile` 別名）。
-  - `--rule-profile`：選擇 `configs/rules/profiles/` 的花牌、尾牌等規則。
+  - `--rule-profile`：選擇 `configs/rules/profiles/` 的花牌、殘牌等規則。
   - `--json-out`：將模擬結果輸出為 JSON，方便記錄或比較。
   - `--no-progress`：隱藏進度列。
 - 範例：
@@ -88,7 +88,7 @@ python scripts/tune_greedy_weights.py --hands 256 --trials 10 --seed 42
   `--availability-weight-range`、`--isolated-cap-range`：使用 `min:max` 或逗號清單指定範圍。
 - `--json-out`：保存各次搜尋結果；`--no-progress`：隱藏進度列。
 
-bench／league／tune 不提供 `--scoring-json`、`--no-flowers` 或尾牌直接覆寫旗標；
+bench／league／tune 不提供 `--scoring-json`、`--no-flowers` 或直接覆寫殘牌設定的旗標；
 自訂規則透過 rule profile。`analyze_breakdown_flags.py` 的 `--scoring-json` 只決定分析旗標。
 
 ## build_meowcats.py

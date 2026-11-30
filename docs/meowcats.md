@@ -85,7 +85,7 @@ MEOWCATS_RUNTIME="$PWD/logs/execution-reports/meowcats-build/native/runtime" \
 
 ## 模型邊界
 
-花牌／尾牌適配以公開資訊估計正常可摸張數：
+花牌／殘牌適配以公開資訊估計正常可摸張數：
 `floor(max(0, remaining-reserved) * (remaining-unrevealed_flowers) / remaining)`，
 空牆為零；reserved 包含 gang_plus_one 模式的公開槓數。
 這假定花牌位置均勻，是近似，並非讀取牌牆的精確 oracle。

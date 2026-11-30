@@ -12,7 +12,7 @@ def test_deadwall_fixed_flow():
         seed=1,
     )
     env.reset()
-    # 直接把牆縮到 16 張，模擬無人宣告 → 下一家摸不到就流局
+    # 將牌牆設成只剩 16 張殘牌
     env.wall = env.wall[:16]
     pid = env.turn
     t = env.players[pid].hand[0]
@@ -21,7 +21,7 @@ def test_deadwall_fixed_flow():
     env.step({"type": "PASS"})
     env.step({"type": "PASS"})
     _, rew, done, _ = env.step({"type": "PASS"})
-    assert done, "應因尾牌留置而流局"
+    assert done, "三家過牌後，下一家無牌可摸，應流局"
     assert rew == [0, 0, 0, 0], "流局時四席都不增減點數"
 
 @pytest.mark.parametrize("mode,wall_len,can_gang", [
