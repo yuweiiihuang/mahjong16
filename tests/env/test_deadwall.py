@@ -16,13 +16,13 @@ def test_deadwall_fixed_flow():
     env.wall = env.wall[:16]
     pid = env.turn
     t = env.players[pid].hand[0]
-    obs, _, _, _ = env.step({"type": "DISCARD", "tile": t, "from": "hand"})
+    env.step({"type": "DISCARD", "tile": t, "from": "hand"})
     # 三家 PASS
-    obs, _, _, _ = env.step({"type": "PASS"})
-    obs, _, _, _ = env.step({"type": "PASS"})
-    obs, rew, done, _ = env.step({"type": "PASS"})
+    env.step({"type": "PASS"})
+    env.step({"type": "PASS"})
+    _, rew, done, _ = env.step({"type": "PASS"})
     assert done, "應因尾牌留置而流局"
-    assert sum(rew) == 0  # 樣板結算：流局全 0
+    assert rew == [0, 0, 0, 0], "流局時四席都不增減點數"
 
 @pytest.mark.parametrize("mode,wall_len,can_gang", [
     ("fixed", 16, False), ("fixed", 17, True),
