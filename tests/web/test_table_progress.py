@@ -48,6 +48,7 @@ def test_round_winds_and_reseating_follow_shared_manager():
         table.env.done = True
         table.env.winner = (table.env.dealer_pid + 1) % 4
         table.env.win_source = 'RON'
+        table.env.win_tile = table.env.players[table.env.winner].hand[0]  # 16 + 1 tiles.
         table.env.turn_at_win = table.env.dealer_pid
         table.settle()
         table.next_hand()
