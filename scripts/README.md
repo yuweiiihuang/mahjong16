@@ -1,7 +1,7 @@
 # scripts 使用指南
 
 以下指令從專案根目錄執行。使用 `uv sync --locked` 後啟用 `.venv`；
-最小依賴亦可使用 `pip install -r requirements.txt`。完整選項以各腳本的 `--help` 為準。
+完整選項以各腳本的 `--help` 為準。
 
 ## analyze_breakdown_flags.py
 - 用途：統計戰報（CSV）中的 breakdown 標籤出現頻率。

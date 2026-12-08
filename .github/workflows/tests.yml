@@ -44,6 +44,11 @@ jobs:
           export MEOWCATS_BRIDGE MEOWCATS_RUNTIME
           # The bridge writes subprocess logs alongside its runtime files.
           cp -R /opt/meowcats/runtime/. "$MEOWCATS_RUNTIME/"
+          # The production image excludes dev tools; install pytest beside it for this check only.
+          PYTEST_DEPS=$(mktemp -d /tmp/pytest-deps.XXXXXX)
+          /usr/local/bin/python -m pip install --quiet --no-cache-dir --disable-pip-version-check \
+            --target "$PYTEST_DEPS" "pytest==8.4.2"
+          export PYTHONPATH="$PYTEST_DEPS${PYTHONPATH:+:$PYTHONPATH}"
           if ! test -x "$MEOWCATS_BRIDGE" || ! test -s "$MEOWCATS_RUNTIME/config.ini" ||
              ! test -s "$MEOWCATS_RUNTIME/ExplorationTermTable.txt" ||
              ! test -s "$MEOWCATS_RUNTIME/MinLackTable_old(Sampling)"; then
