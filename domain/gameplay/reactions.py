@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from ..tiles import chi_options
+from ..tiles import chi_options, is_flower
 from ..rules.hands import is_win_16
 from .game_types import Action, Observation
 
@@ -50,6 +50,15 @@ class ReactionMixin:
             and self.rules.allow_chi
         ):
             for a, b in chi_options(tile, player_state.hand):
+                if not self.rules.allow_same_tile_discard_after_chi:
+                    rest = list(player_state.hand)
+                    rest.remove(a)
+                    rest.remove(b)
+                    # The claimed kind is locked after chi; never offer a claim with
+                    # nothing to discard. An empty rest only occurs in hand-built
+                    # fixtures (a real chi leaves >= 2 tiles).
+                    if rest and not any(t != tile and not is_flower(t) for t in rest):
+                        continue
                 acts.append({"type": "CHI", "use": [a, b]})
         if (not ting_locked) and self.rules.allow_pong and player_state.hand.count(tile) >= 2:
             acts.append({"type": "PONG"})
