@@ -596,7 +596,7 @@ class WebTable:
 
 
 class WebHandler(SimpleHTTPRequestHandler):
-    """Serve Qinghe, private practice tables and shared multiplayer rooms."""
+    """Serve the web table, private practice tables and shared multiplayer rooms."""
 
     sessions: dict[str, WebTable | None] = {}
     session_seen: dict[str, float] = {}
@@ -609,8 +609,11 @@ class WebHandler(SimpleHTTPRequestHandler):
 
     def __init__(self, request, client_address, server):
         # Cookies ignore ports: isolate local test servers from the user's live table.
-        self.cookie_name = f'qinghe_{server.server_port}'
-        self.access_cookie = f'qinghe_access_{server.server_port}'
+        self.cookie_name = f'mahjong16_{server.server_port}'
+        self.access_cookie = f'mahjong16_access_{server.server_port}'
+        # shortcut: reads cookies set before the rename; drop once those have been reissued.
+        self.legacy_cookies = {self.cookie_name: f'qinghe_{server.server_port}',
+                               self.access_cookie: f'qinghe_access_{server.server_port}'}
         self.sid = ''
         self.new_identity = False
         super().__init__(request, client_address, server, directory=str(WEB_ROOT))
@@ -626,8 +629,11 @@ class WebHandler(SimpleHTTPRequestHandler):
         self.account_subject = ''
         supplied = self.headers.get('Authorization', '').encode('utf-8')
         if self.trusted_identity_issuer:
-            subjects = self.headers.get_all('X-Qinghe-Subject', [])
-            if (not self.access_authorization
+            subjects = self.headers.get_all('X-Mahjong16-Subject', [])
+            # shortcut: a pre-rename gateway sets X-Qinghe-Subject and passes the new name
+            # through from clients, so refuse every request until the gateway is updated.
+            if (self.headers.get('X-Qinghe-Subject') is not None
+                    or not self.access_authorization
                     or not secrets.compare_digest(supplied, self.access_authorization)
                     or len(subjects) != 1 or not 1 <= len(subjects[0]) <= 255
                     or any(not 33 <= ord(char) <= 126 or char == ',' for char in subjects[0])):
@@ -650,7 +656,7 @@ class WebHandler(SimpleHTTPRequestHandler):
             cookies.load(self.headers.get('Cookie', ''))
         except CookieError:
             cookies.clear()
-        token = cookies[self.access_cookie].value if self.access_cookie in cookies else ''
+        token = self.cookie_value(cookies, self.access_cookie)
         expires, _, signature = token.partition('.')
         valid_cookie = (expires.isascii() and expires.isdigit() and len(expires) <= 10
                         and time.time() < int(expires) <= time.time() + 86400
@@ -667,6 +673,13 @@ class WebHandler(SimpleHTTPRequestHandler):
             self.close_connection = True
             return False
         return True
+
+    def cookie_value(self, cookies: SimpleCookie, name: str) -> str:
+        """Read a cookie, falling back to its pre-rename name so players keep their seat."""
+        for key in (name, self.legacy_cookies[name]):
+            if key in cookies:
+                return cookies[key].value
+        return ''
 
     def access_signature(self, expires: str) -> str:
         """Sign the access expiry with the configured passcode."""
@@ -755,7 +768,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                 cookies.load(self.headers.get('Cookie', ''))
             except CookieError:
                 cookies.clear()
-            sid = cookies[self.cookie_name].value if self.cookie_name in cookies else ''
+            sid = self.cookie_value(cookies, self.cookie_name)
             if self.record_store is not None and sid:
                 self.player_id = self.record_store.browser_player_id(sid)
         with self.session_lock:
@@ -875,8 +888,8 @@ class WebHandler(SimpleHTTPRequestHandler):
 
     def room_for_table_write(self, sid: str) -> WebRoom | None:
         """Reject delayed preference or name writes aimed at a previous table."""
-        expected_room = self.headers.get('X-Qinghe-Room')
-        expected_practice = self.headers.get('X-Qinghe-Session')
+        expected_room = self.headers.get('X-Mahjong16-Room')
+        expected_practice = self.headers.get('X-Mahjong16-Session')
         try:
             room = self.rooms.get(sid)
         except ValueError:
@@ -1076,7 +1089,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                 room = self.room_for_table_write(sid)
                 if room is None:
                     with self.session_lock:
-                        sid, table = self.table(self.headers.get('X-Qinghe-Session') or None)
+                        sid, table = self.table(self.headers.get('X-Mahjong16-Session') or None)
                         with table.lock:
                             table.check_recording()
                             table.record_seat(0, {**table.record_players[0], 'name': name})
@@ -1093,7 +1106,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                     room = self.rooms.get(sid)
                 except ValueError:
                     with self.session_lock:
-                        sid, table = self.table(self.headers.get('X-Qinghe-Session') or None)
+                        sid, table = self.table(self.headers.get('X-Mahjong16-Session') or None)
                         with table.lock:
                             table.set_ai_levels(body.get('levels'))
                             data = table.snapshot()
@@ -1111,7 +1124,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                 room = self.room_for_table_write(sid)
                 if room is None:
                     with self.session_lock:
-                        sid, table = self.table(self.headers.get('X-Qinghe-Session') or None)
+                        sid, table = self.table(self.headers.get('X-Mahjong16-Session') or None)
                         with table.lock:
                             table.auto_ting_discard[0] = enabled
                             playback = []
@@ -1158,7 +1171,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                 return
             with self.session_lock:
                 sid = self.identity()
-                expected = self.headers.get('X-Qinghe-Session') or None
+                expected = self.headers.get('X-Mahjong16-Session') or None
                 try:
                     _, table = self.table(expected)
                 except PracticeRecoveryBlocked:
@@ -1192,7 +1205,7 @@ class WebHandler(SimpleHTTPRequestHandler):
 
 
 def main() -> None:
-    """Start Qinghe; expose only behind an HTTPS reverse proxy for internet play."""
+    """Start the web table; expose only behind an HTTPS reverse proxy for internet play."""
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--host', default='127.0.0.1')

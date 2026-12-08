@@ -52,7 +52,7 @@ def account_server(tmp_path, monkeypatch):
 def call(address, path, subject='account-one', body=None, headers=None, connection=None):
     own_connection = connection is None
     connection = connection or http.client.HTTPConnection(*address, timeout=5)
-    outgoing = {'Authorization': AUTHORIZATION, 'X-Qinghe-Subject': subject,
+    outgoing = {'Authorization': AUTHORIZATION, 'X-Mahjong16-Subject': subject,
                 'Content-Type': 'application/json', **(headers or {})}
     try:
         connection.request('POST' if body is not None else 'GET', path,
@@ -67,7 +67,9 @@ def call(address, path, subject='account-one', body=None, headers=None, connecti
 
 @pytest.mark.parametrize('headers', [
     {'Authorization': ''}, {'Authorization': 'Basic forged'},
-    {'X-Qinghe-Subject': ''}, {'X-Qinghe-Subject': 'one,two'},
+    {'X-Mahjong16-Subject': ''}, {'X-Mahjong16-Subject': 'one,two'},
+    # A pre-rename gateway sets this beside a client-supplied X-Mahjong16-Subject.
+    {'X-Qinghe-Subject': 'account-two'},
 ])
 def test_gateway_identity_fails_closed_before_allocating_tables(account_server, headers):
     address, handler, store = account_server
@@ -81,7 +83,7 @@ def test_legacy_access_cookie_cannot_authenticate_gateway_accounts(account_serve
     # Even a valid legacy signature cannot replace the gateway's per-request credential.
     expiry = str(int(time.time()) + 3600)
     signature = hmac.new(handler.access_authorization, expiry.encode(), 'sha256').hexdigest()
-    cookie = f'qinghe_access_{address[1]}={expiry}.{signature}'
+    cookie = f'mahjong16_access_{address[1]}={expiry}.{signature}'
     status, _, _ = call(address, '/api/state',
                         headers={'Authorization': '', 'Cookie': cookie})
     assert status == 401 and not handler.sessions and not stored_hands(store.path)
@@ -107,7 +109,7 @@ def test_account_reconnects_without_cookies_and_switch_does_not_reuse_a_seat(
     try:
         assert call(address, '/api/state', connection=connection)[0] == 200
         status, _, payload = call(address, '/api/room/state', subject='account-two',
-                                  headers={'Cookie': f'qinghe_{address[1]}=account-one'},
+                                  headers={'Cookie': f'mahjong16_{address[1]}=account-one'},
                                   connection=connection)
         assert status == 400 and 'room' not in json.loads(payload)
         status, _, payload = call(address, '/api/room/join', subject='account-two',
@@ -184,8 +186,8 @@ def test_duplicate_subject_headers_are_rejected_before_dispatch(account_server):
     try:
         connection.putrequest('GET', '/api/state')
         connection.putheader('Authorization', AUTHORIZATION)
-        connection.putheader('X-Qinghe-Subject', 'account-one')
-        connection.putheader('X-Qinghe-Subject', 'account-two')
+        connection.putheader('X-Mahjong16-Subject', 'account-one')
+        connection.putheader('X-Mahjong16-Subject', 'account-two')
         connection.endheaders()
         response = connection.getresponse()
         assert response.status == 401

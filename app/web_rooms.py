@@ -1,4 +1,4 @@
-"""Shared, server-authoritative rooms for the Qinghe browser table."""
+"""Shared, server-authoritative rooms for the browser table."""
 from __future__ import annotations
 
 from contextlib import nullcontext

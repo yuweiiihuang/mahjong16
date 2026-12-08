@@ -145,7 +145,7 @@ def main() -> None:
             print('PASS: anonymous background requests create no login redirects or CSRF cookies')
             backend_auth = (private / 'gateway.env').read_text(encoding='utf-8').split('=', 1)[1].strip()
             forged = {'Remote-User': 'owner', 'X-Auth-Request-User': 'owner',
-                      'X-Qinghe-Subject': 'owner',
+                      'X-Mahjong16-Subject': 'owner',
                       'X-Forwarded-User': 'owner', 'X-Forwarded-For': '127.0.0.1',
                       'Authorization': backend_auth}
             for headers in ({}, forged):
@@ -228,7 +228,7 @@ def main() -> None:
             assert status == 200 and json.loads(payload)['room']['code'] == room_code
             # A signed-in friend cannot replace their verified subject with a request header.
             status, _, _ = request(table_port, '/api/room/state', headers={
-                'Cookie': sessions[1], 'X-Qinghe-Subject': users[0][0]})
+                'Cookie': sessions[1], 'X-Mahjong16-Subject': users[0][0]})
             assert status == 400, ('forged subject took another account seat', status)
             status, _, _ = request(table_port, '/api/room/join',
                                    {'code': room_code, 'name': '朋友二', 'player_id': users[0][0]},

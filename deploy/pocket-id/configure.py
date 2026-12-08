@@ -83,7 +83,7 @@ def initialize(directory: Path, table_port: int = 18080, identity_port: int = 18
         'skip_provider_button': True, 'set_xauthrequest': True,
         'pass_access_token': True,
         'session_store_type': 'redis', 'redis_connection_url': 'redis://sessions:6379/0',
-        'cookie_name': '__Host-qinghe_session' if public_url else 'mahjong_stage_session',
+        'cookie_name': '__Host-mahjong16_session' if public_url else 'mahjong_stage_session',
         'cookie_secret': base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
         'cookie_secure': bool(public_url), 'cookie_httponly': True, 'cookie_samesite': 'lax',
         'cookie_expire': '12h', 'cookie_refresh': '1s',

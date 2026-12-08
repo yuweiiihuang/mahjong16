@@ -8,6 +8,13 @@ import { randomPlayerName } from './player-names.mjs?v=selected-names-8';
 import { renderScoreChart } from './session-chart.mjs?v=session-reveal-1';
 import { meldCuePosition } from './meld-cue.mjs?v=right-top-1';
 
+// shortcut: carries settings saved before the rename; drop once returning players have loaded it.
+for (const key of Object.keys(localStorage).filter(key => key.startsWith('qinghe-'))) {
+  const renamed = 'mahjong16-' + key.slice('qinghe-'.length);
+  if (localStorage.getItem(renamed) === null) localStorage.setItem(renamed, localStorage.getItem(key));
+  localStorage.removeItem(key);
+}
+
 const $ = id => document.getElementById(id);
 // Programmatic focus can inherit a keyboard ring after mouse/touch input.
 document.addEventListener('keydown', event => {
@@ -31,7 +38,7 @@ window.addEventListener('orientationchange',updateControlsSide);
 window.addEventListener('resize',updateControlsSide);
 window.screen?.orientation?.addEventListener('change',updateControlsSide);
 
-let playerName = localStorage.getItem('qinghe-player-name') || '';
+let playerName = localStorage.getItem('mahjong16-player-name') || '';
 let names = [playerName || '玩家', '陳予安', '林小滿', '周子墨'];
 const winds = ['東', '南', '西', '北'];
 const labels = {DISCARD:'出牌', TING:'聽', HU:'胡', PASS:'過', CHI:'吃', PONG:'碰', GANG:'槓', ANGANG:'暗槓', KAKAN:'加槓', DRAW_GAME:'流局'};
@@ -39,20 +46,20 @@ let replay = null;
 function displayedState() { return replay ? replay.frames[replay.index].state : state; }
 let state, selected = null, busy = false, playbackFrame = null, tingMode = false;
 let tingPassed = false;
-let autoTingDiscard = localStorage.getItem('qinghe-auto-ting-discard') !== 'false';
-let chiMode = localStorage.getItem('qinghe-chi-mode') === 'tiles' ? 'tiles' : 'groups';
+let autoTingDiscard = localStorage.getItem('mahjong16-auto-ting-discard') !== 'false';
+let chiMode = localStorage.getItem('mahjong16-chi-mode') === 'tiles' ? 'tiles' : 'groups';
 let chiSelection = null;
 let pendingReaction = null;
 let aiWaitSince = null;  // When the player started waiting on a pending native search.
-let sound = localStorage.getItem('qinghe-sound') === 'true';
-let pace = ['fast','natural','relaxed'].includes(localStorage.getItem('qinghe-pace'))
-  ? localStorage.getItem('qinghe-pace') : 'natural';
-let compact = localStorage.getItem('qinghe-flat') === 'true';
-const savedTileFont = localStorage.getItem('qinghe-tile-font');
+let sound = localStorage.getItem('mahjong16-sound') === 'true';
+let pace = ['fast','natural','relaxed'].includes(localStorage.getItem('mahjong16-pace'))
+  ? localStorage.getItem('mahjong16-pace') : 'natural';
+let compact = localStorage.getItem('mahjong16-flat') === 'true';
+const savedTileFont = localStorage.getItem('mahjong16-tile-font');
 let tileFont = validTileFont(savedTileFont) ? savedTileFont : DEFAULT_TILE_FONT;
 let sortOrder = [...DEFAULT_ORDER];
 try {
-  const saved = JSON.parse(localStorage.getItem('qinghe-sort-order'));
+  const saved = JSON.parse(localStorage.getItem('mahjong16-sort-order'));
   if (validOrder(saved)) sortOrder = saved;
 } catch {} // Ignore invalid saved preferences and use the default order.
 let audio, tableView;
@@ -553,10 +560,10 @@ async function request(path,body){
   const headers = {'Content-Type':'application/json'};
   const writesPlayerSettings = ['/api/player/name', '/api/preferences'].includes(path);
   if (writesPlayerSettings && state?.room) {
-    headers['X-Qinghe-Room'] = state.room.code;
+    headers['X-Mahjong16-Room'] = state.room.code;
   } else if (!state?.room && state?.session_id && (writesPlayerSettings ||
       ['/api/action','/api/next','/api/new','/api/start','/api/ai'].includes(path))) {
-    headers['X-Qinghe-Session'] = state.session_id;
+    headers['X-Mahjong16-Session'] = state.session_id;
   }
   const response=await fetch(path,body===undefined?{}:{method:'POST',headers,body:JSON.stringify(body)});
   const data=await response.json();
@@ -803,7 +810,7 @@ $('modal').addEventListener('cancel', event => {
   help.querySelector('summary').focus({preventScroll:true});
 });
 $('modal').onclick=e=>{const help=$('modal').querySelector('.session-help[open]');if(help&&!help.contains(e.target)){help.open=false;return;}if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)requestModalClose();}};
-$('sound').onclick=()=>{sound=!sound;localStorage.setItem('qinghe-sound',sound);updateSound();beep();toast(sound?'音效已開啟':'音效已關閉');};
+$('sound').onclick=()=>{sound=!sound;localStorage.setItem('mahjong16-sound',sound);updateSound();beep();toast(sound?'音效已開啟':'音效已關閉');};
 function updateSound(){$('sound').innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/>${sound?'<path d="M16 8q4 4 0 8M19 5q7 7 0 14"/>':'<path d="m17 9 5 6m0-6-5 6"/>'}</svg>`;$('sound').setAttribute('aria-label',sound?'關閉音效':'開啟音效');$('sound').setAttribute('aria-pressed',String(sound));}
 updateSound();
 const sortNames = ['萬', '筒', '條', '字'];
@@ -1061,21 +1068,21 @@ $('settings').onclick=()=>{
     busy = false;
     autoTingDiscard = next.autoTingDiscard;
     chiMode = next.chiMode; chiSelection = null;
-    localStorage.setItem('qinghe-chi-mode', chiMode);
-    localStorage.setItem('qinghe-auto-ting-discard', String(autoTingDiscard));
+    localStorage.setItem('mahjong16-chi-mode', chiMode);
+    localStorage.setItem('mahjong16-auto-ting-discard', String(autoTingDiscard));
     tileFont = next.font;
     sortOrder = next.order;
     sound = next.sound;
     compact = next.compact;
     pace = next.pace;
-    localStorage.setItem('qinghe-tile-font',tileFont);
+    localStorage.setItem('mahjong16-tile-font',tileFont);
     document.querySelectorAll('img[data-tile-id]').forEach(img => {
       setTileFace(img,Number(img.dataset.tileId),tileFont);
     });
-    localStorage.setItem('qinghe-pace', pace);
-    localStorage.setItem('qinghe-sort-order', JSON.stringify(sortOrder));
-    localStorage.setItem('qinghe-sound', sound);
-    localStorage.setItem('qinghe-flat', compact);
+    localStorage.setItem('mahjong16-pace', pace);
+    localStorage.setItem('mahjong16-sort-order', JSON.stringify(sortOrder));
+    localStorage.setItem('mahjong16-sound', sound);
+    localStorage.setItem('mahjong16-flat', compact);
     updateSound();
     document.body.classList.toggle('compact', compact);
     selected = null;
@@ -1586,7 +1593,7 @@ async function roomCommand(path, body = {}) {
 }
 function rememberPlayerName(name) {
   playerName = name;
-  localStorage.setItem('qinghe-player-name',name);
+  localStorage.setItem('mahjong16-player-name',name);
 }
 function nameField(label = '玩家名稱（可選）') {
   return `<label class="setting-row player-name-row" for="player-name">${label}<span><input id="player-name" autocomplete="nickname" placeholder="留空使用預設名稱"><button id="random-name" class="name-random" type="button">隨機</button></span></label>`;

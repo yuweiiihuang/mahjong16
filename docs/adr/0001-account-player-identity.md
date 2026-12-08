@@ -10,7 +10,7 @@
 
 ## 決策
 
-- Pocket ID／OIDC 代理負責驗證。Caddy 先刪除外部 `X-Qinghe-Subject`，
+- Pocket ID／OIDC 代理負責驗證。Caddy 先刪除外部 `X-Mahjong16-Subject`，
   再將成功驗證回應的 `X-Auth-Request-User` 改名傳入私有牌桌。
 - 牌桌只有明確啟用 `--trusted-identity-issuer` 才接受這條整合。
   每個請求須同時具備私有閘道 Basic 憑證與單一、非空的 subject。
