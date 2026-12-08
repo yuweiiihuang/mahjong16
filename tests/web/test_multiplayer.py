@@ -605,7 +605,15 @@ def test_long_names_remain_complete_for_all_viewers():
     assert room.snapshot('host')['room']['members'][1]['name'] == name + '客人'
 
 
-@pytest.mark.parametrize('name', [None, [], 1, '玩家\n名稱', '玩家\x00'])
+@pytest.mark.parametrize('name', [
+    None, [], 1, '玩家\n名稱', '玩家\x00',
+    '玩\u200b家',        # zero-width space (Cf)
+    '\u202e家玩',        # right-to-left override (Cf)
+    '玩家\u2066',        # left-to-right isolate (Cf)
+    '玩家\ue000',        # private use (Co)
+    '玩家\u2028名稱',    # line separator (Zl)
+    '玩' * 201,          # beyond the generous length cap
+])
 def test_invalid_names_do_not_reserve_seats_or_replace_existing_names(name):
     registry = RoomRegistry()
     with pytest.raises(ValueError):
@@ -619,6 +627,12 @@ def test_invalid_names_do_not_reserve_seats_or_replace_existing_names(name):
     with pytest.raises(ValueError):
         registry.join('host', room.code, name)
     assert room.names['host'] == '麻雀雖小'
+
+
+def test_name_at_length_cap_is_accepted():
+    registry = RoomRegistry()
+    room = registry.create('host', WebTable, '玩' * 200)
+    assert room.names['host'] == '玩' * 200
 
 
 def test_lobby_hides_all_tiles_and_drawn_flags_for_every_viewer():

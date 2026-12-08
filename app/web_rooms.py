@@ -8,6 +8,7 @@ import logging
 import secrets
 import threading
 import time
+import unicodedata
 from uuid import uuid4
 from typing import TYPE_CHECKING, Callable
 from app.hand_store import RecordingError
@@ -18,13 +19,29 @@ if TYPE_CHECKING:
     from app.web import WebTable
 
 
+# Generous: long names are shown in full by design; this only stops multi-KB names.
+_NAME_LIMIT = 200
+_HIDDEN_CATEGORIES = {'Cc', 'Cf', 'Co', 'Cs', 'Cn', 'Zl', 'Zp'}
+
+
 def player_name(value: str) -> str:
-    """Validate a display name before changing a room or reserving a seat."""
+    """Validate a display name before changing a room or reserving a seat.
+
+    Names are broadcast to every viewer and recorded in hands, so characters that are invisible
+    or change text direction (format, private-use, separator categories such as U+200B or
+    U+202E) are rejected: they allow impersonating another player or reversing the display.
+    The length cap is deliberately generous because long names are shown in full by design; it
+    only stops names of several KB.
+    """
     if not isinstance(value, str):
         raise ValueError('玩家名稱必須是文字。')
     name = value.strip()
     if any(ord(char) < 32 or ord(char) == 127 for char in name):
         raise ValueError('玩家名稱不能包含換行或控制字元。')
+    if len(name) > _NAME_LIMIT:
+        raise ValueError(f'玩家名稱最多 {_NAME_LIMIT} 個字。')
+    if any(unicodedata.category(char) in _HIDDEN_CATEGORIES for char in name):
+        raise ValueError('玩家名稱不能包含隱形或方向控制字元。')
     return name
 
 
