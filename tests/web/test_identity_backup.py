@@ -1,8 +1,10 @@
 """The identity archive retains committed accounts and the exact encryption key."""
 
 import importlib.util
+import os
 from pathlib import Path
 import sqlite3
+import stat
 import zipfile
 
 import pytest
@@ -59,3 +61,32 @@ def test_incomplete_config_does_not_create_archive(tmp_path):
     with pytest.raises(ValueError, match='incomplete'):
         module.backup(tmp_path / 'data', tmp_path / 'config', tmp_path / 'identity.zip')
     assert not (tmp_path / 'identity.zip').exists()
+
+
+def _identity_inputs(tmp_path):
+    data, config = tmp_path / 'data', tmp_path / 'config'
+    data.mkdir()
+    sqlite3.connect(data / 'pocket-id.db').close()
+    pocket_config.initialize(config)
+    return data, config
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='POSIX permission bits')
+def test_archive_is_owner_only_regardless_of_umask(tmp_path):
+    data, config = _identity_inputs(tmp_path)
+    output = tmp_path / 'identity.zip'
+    old = os.umask(0o022)
+    try:
+        module.backup(data, config, output)
+    finally:
+        os.umask(old)
+    assert stat.S_IMODE(output.stat().st_mode) == 0o600
+
+
+def test_failed_verification_removes_the_archive(tmp_path, monkeypatch):
+    data, config = _identity_inputs(tmp_path)
+    output = tmp_path / 'identity.zip'
+    monkeypatch.setattr(module.zipfile.ZipFile, 'testzip', lambda self: 'identity/pocket-id.db')
+    with pytest.raises(ValueError, match='verification'):
+        module.backup(data, config, output)
+    assert not output.exists()

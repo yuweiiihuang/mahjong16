@@ -1,6 +1,7 @@
 """Back up the default Pocket ID SQLite data and private configuration without downtime."""
 
 import argparse
+import os
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -29,19 +30,27 @@ def backup(data: Path, config: Path, output: Path) -> None:
         destination = sqlite3.connect(snapshot)
         try:
             source.backup(destination)
-            assert destination.execute('PRAGMA integrity_check').fetchone() == ('ok',)
+            if destination.execute('PRAGMA integrity_check').fetchone() != ('ok',):
+                raise ValueError('SQLite snapshot failed its integrity check')
         finally:
             destination.close()
             source.close()
-        with zipfile.ZipFile(output, 'x', compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.write(snapshot, 'identity/pocket-id.db')
-            for path in uploads:
-                if path.is_file():
-                    archive.write(path, 'identity/' + path.relative_to(data).as_posix())
-            for path in files:
-                archive.write(path, 'config/' + path.name)
-        with zipfile.ZipFile(output) as archive:
-            assert archive.testzip() is None
+        descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(descriptor, 'wb') as handle, zipfile.ZipFile(
+                    handle, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.write(snapshot, 'identity/pocket-id.db')
+                for path in uploads:
+                    if path.is_file():
+                        archive.write(path, 'identity/' + path.relative_to(data).as_posix())
+                for path in files:
+                    archive.write(path, 'config/' + path.name)
+            with zipfile.ZipFile(output) as archive:
+                if archive.testzip() is not None:
+                    raise ValueError('Identity archive failed verification')
+        except BaseException:
+            output.unlink(missing_ok=True)
+            raise
     print('Verified identity archive; encryption key included. Keep the archive private.')
 
 
