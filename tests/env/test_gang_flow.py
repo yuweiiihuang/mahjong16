@@ -35,40 +35,6 @@ def force_reset_env(include_flowers: bool = False) -> Mahjong16Env:
     return env
 
 
-def test_angang_action_adds_concealed_kong_and_draws():
-    env = force_reset_env(include_flowers=False)
-    pool = TilePool(include_flowers=False)
-    # P0 has 3x 1W in hand and 1W on drawn → can ANGANG
-    p0 = env.players[0]
-    hand_tiles = pool.take([
-        Tile.W1, Tile.W1, Tile.W1,
-        Tile.W2, Tile.W3, Tile.W4, Tile.W5, Tile.W6, Tile.W7, Tile.W8, Tile.W9,
-        Tile.D1, Tile.D2, Tile.D3,
-        Tile.B1, Tile.B2,
-    ])
-    p0.hand = hand_tiles
-    p0.drawn = pool.take([Tile.W1])[0]
-    env.wall = pool.remaining()
-    move_tile_to_tail(env.wall, Tile.W9)
-
-    # list legal actions should include ANGANG of 1W
-    acts = env.legal_actions()
-    assert any(a.get("type") == "ANGANG" and a.get("tile") == int(Tile.W1) for a in acts)
-
-    # perform ANGANG
-    obs, _, done, _ = env.step({"type": "ANGANG", "tile": int(Tile.W1)})
-    assert not done
-    # ANGANG meld present with 4x 1W; counts as concealed kong
-    mtypes = [m.get("type") for m in env.players[0].melds]
-    assert "ANGANG" in mtypes
-    tiles = next(m.get("tiles") for m in env.players[0].melds if m.get("type") == "ANGANG")
-    assert tiles == [int(Tile.W1)] * 4
-    # drew a supplement tile into drawn (we filled wall with W9)
-    assert env.players[0].drawn == int(Tile.W9)
-    # n_gang incremented
-    assert env.n_gang >= 1
-
-
 def test_kakan_triggers_qiang_gang_and_ron():
     env = force_reset_env(include_flowers=False)
     pool = TilePool(include_flowers=False)
@@ -140,6 +106,7 @@ def test_self_kong_requires_replacement_and_preserves_other_tiles(kind, use_draw
             env.step(kong, pid=0)
         return
 
+    assert kong in env.legal_actions()
     env.step(kong, pid=0)
     while env.phase == "REACTION" and not env.done:
         env.step({"type": "PASS"})
@@ -149,6 +116,7 @@ def test_self_kong_requires_replacement_and_preserves_other_tiles(kind, use_draw
         "type": kind, "tiles": [int(Tile.W6)] * 4,
         "from_pid": None if kind == "ANGANG" else 2,
     }]
+    assert env.n_gang == 1
     assert not env.done
     assert player.drawn == int(Tile.D9)
     env.step({"type": "DISCARD", "tile": int(Tile.D9), "from": "drawn"}, pid=0)
