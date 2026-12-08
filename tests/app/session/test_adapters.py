@@ -1,14 +1,10 @@
 import csv
 
-import pytest
-
-from app.session.adapters import ConsoleUIAdapter, HeadlessLogAdapter
+from app.session.adapters import HeadlessLogAdapter
 
 
-@pytest.mark.parametrize("adapter_type", [ConsoleUIAdapter, HeadlessLogAdapter])
-def test_adapter_appends_each_summary_before_finalize(adapter_type, tmp_path):
-    options = {"human_pid": None} if adapter_type is ConsoleUIAdapter else {}
-    adapter = adapter_type(n_players=4, log_dir=str(tmp_path), emit_logs=False, **options)
+def test_adapter_appends_each_summary_before_finalize(tmp_path):
+    adapter = HeadlessLogAdapter(n_players=4, log_dir=str(tmp_path), emit_logs=False)
     summaries = [
         {"hand_index": 1, "payments": [30, -10, -10, -10],
          "totals_after_hand": [1030, 990, 990, 990]},

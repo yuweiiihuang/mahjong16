@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import List, Optional, Protocol
 
 from domain.gameplay import Action, Observation
-from ui.console import prompt_reaction_action, prompt_turn_action
 
 # Reaction priority: HU > GANG > PONG > CHI
 PRIORITY = {"HU": 3, "GANG": 2, "PONG": 1, "CHI": 0}
@@ -62,52 +61,35 @@ class AutoStrategy:
         return acts[0]
 
 
-class HumanStrategy:
-    """Interactive console strategy that renders waits and prompts for input."""
-
-    def choose(self, obs: Observation) -> Action:
-        acts: List[Action] = obs.get("legal_actions", []) or []
-        phase = obs.get("phase")
-        if not acts:
-            return {"type": "PASS"}
-        if phase == "TURN":
-            return prompt_turn_action(obs)
-        return prompt_reaction_action(obs)
-
-
 def build_strategies(n_players: int, human_pid: Optional[int], bot: str) -> List[Strategy]:
     """
     Build a list of strategies for each player.
 
     Args:
         n_players (int): Number of players.
-        human_pid (Optional[int]): Player ID for human player, or None.
-        bot (str): Bot type, must be one of "greedy", "human", or "auto".
+        human_pid (Optional[int]): Must be None; console human seats were removed.
+        bot (str): Bot type, must be one of "greedy" or "auto".
 
     Returns:
         List[Strategy]: List of strategies for each player.
 
     Raises:
-        ValueError: If bot is not a valid type.
+        ValueError: If bot is not a valid type or human_pid is given.
     """
     from bots.greedy import GreedyBotStrategy
 
-    valid_bots = {"greedy", "human", "auto"}
+    if human_pid is not None:
+        raise ValueError(
+            "Interactive console seats were removed; play humans through the Web table."
+        )
+    valid_bots = {"greedy", "auto"}
     if bot not in valid_bots:
         raise ValueError(f"Invalid bot type '{bot}'. Valid options are: {', '.join(valid_bots)}.")
 
     strategies: List[Strategy] = []
     for pid in range(n_players):
-        if human_pid is not None and pid == human_pid:
-            strategies.append(HumanStrategy())
-        else:
-            if bot == "greedy":
-                strategies.append(GreedyBotStrategy())
-            elif bot == "human":
-                strategies.append(HumanStrategy())
-            else:  # bot == "auto"
-                strategies.append(AutoStrategy())
+        strategies.append(GreedyBotStrategy() if bot == "greedy" else AutoStrategy())
     return strategies
 
 
-__all__ = ["Strategy", "AutoStrategy", "HumanStrategy", "build_strategies"]
+__all__ = ["Strategy", "AutoStrategy", "build_strategies"]
