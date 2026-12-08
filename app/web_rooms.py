@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from copy import deepcopy
+import json
 import logging
 import secrets
 import threading
@@ -230,14 +231,15 @@ class WebRoom:
         request_key = (self.record_ids[sid], request_id)
         if request_key in self.requests:
             return  # Retries acknowledge the original move without applying it twice.
+        matched = legal_match(action, self.table.env.legal_actions(pid))
         if (not self.started or self.table.env.done or version != self.version or
                 time.monotonic() < self.ready_at or
                 (self.table.env.phase != 'REACTION' and self.table.actor() != pid) or
-                action not in self.table.env.legal_actions(pid)):
+                matched is None):
             raise ValueError('牌局已更新，請重新選擇操作。')
         self.table.request_id = request_id
         try:
-            self.apply(action, pid=pid)
+            self.apply(matched, pid=pid)
         finally:
             self.table.request_id = None
         self.requests[request_key] = self.version
@@ -311,6 +313,20 @@ class WebRoom:
             action = self.table.choose_bot(pid)
         if action is not None:
             self.apply(action, pid=pid, source='bot')
+
+
+def legal_match(action: object, legal: list[dict]) -> dict | None:
+    """Return the server's own legal action equal to ``action`` in value and JSON type.
+
+    Python treats ``8.0 == 8`` and ``True == 1``, so plain ``in`` would let a client
+    smuggle floats or booleans into the engine. Comparing canonical JSON keeps the
+    accepted set identical for well-formed clients while rejecting those look-alikes.
+    """
+    if not isinstance(action, dict):
+        return None
+    encoded = json.dumps(action, sort_keys=True)
+    return next((candidate for candidate in legal
+                 if json.dumps(candidate, sort_keys=True) == encoded), None)
 
 
 class RoomRegistry:

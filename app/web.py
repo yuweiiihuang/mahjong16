@@ -20,7 +20,7 @@ from uuid import uuid4
 
 from app.web_ai import NativeSearches
 from app.training_export import player_observation
-from app.web_rooms import RoomRegistry, WebRoom, player_name
+from app.web_rooms import RoomRegistry, WebRoom, legal_match, player_name
 from app.hand_store import HandStore, PersistentHandRecorder, RecordingError, _now
 from app.ai_history import public_ai_failure
 
@@ -481,11 +481,13 @@ class WebTable:
 
     def act(self, action: dict) -> dict:
         """Reject stale/forged moves before mutating game state."""
-        if (self.waiting or self.env.done or (self.env.phase != 'REACTION' and self.actor() != 0)
-                or action not in self.env.legal_actions(0)):
+        matched = (None if self.waiting or self.env.done
+                   or (self.env.phase != 'REACTION' and self.actor() != 0)
+                   else legal_match(action, self.env.legal_actions(0)))
+        if matched is None:
             raise ValueError('這個操作已失效，請重新選牌。')
         playback = []
-        self.apply(action, playback, pid=0)
+        self.apply(matched, playback, pid=0)
         self.advance(playback)
         return {**self.snapshot(), 'playback': playback}
 
