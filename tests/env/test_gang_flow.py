@@ -35,19 +35,22 @@ def force_reset_env(include_flowers: bool = False) -> Mahjong16Env:
     return env
 
 
-def test_kakan_triggers_qiang_gang_and_ron():
+@pytest.mark.parametrize("from_drawn", [False, True])
+def test_kakan_triggers_qiang_gang_and_ron(from_drawn):
     env = force_reset_env(include_flowers=False)
     pool = TilePool(include_flowers=False)
-    # P0: already PONG 3D, has the 4th 3D in hand so can KAKAN
+    # P0: PONG 3D + 13 in hand + 1 drawn; the 4th 3D is in hand or just drawn.
     p0 = env.players[0]
-    p0.melds = [{"type": "PONG", "tiles": pool.take([Tile.D3, Tile.D3, Tile.D3])}]
-    # hand: include D3 once plus fillers to 16
-    p0.hand = pool.take([
-        Tile.D3,
+    p0.melds = [{"type": "PONG", "tiles": pool.take([Tile.D3] * 3), "from_pid": 2}]
+    fourth, filler = pool.take([Tile.D3, Tile.B1])
+    kept = pool.take([
         Tile.W1, Tile.W2, Tile.W3, Tile.W4, Tile.W5, Tile.W6, Tile.W7, Tile.W8, Tile.W9,
-        Tile.D1, Tile.D2, Tile.D4, Tile.D5,
-        Tile.B1, Tile.B2,
+        Tile.D1, Tile.D2, Tile.D4,
     ])
+    if from_drawn:
+        p0.hand, p0.drawn = kept + [filler], fourth
+    else:
+        p0.hand, p0.drawn = kept + [fourth], filler
 
     # P1: waiting on D3: W123 W456 W789 D12 D456 + pair E,E (16 tiles)
     p1 = env.players[1]
@@ -70,9 +73,14 @@ def test_kakan_triggers_qiang_gang_and_ron():
     assert done
     assert env.winner == 1 and env.win_source == "RON"
     assert getattr(env, "win_by_qiang_gang", False) is True
-    # Original PONG should remain (not upgraded)
-    mtypes_p0 = [m.get("type") for m in env.players[0].melds]
-    assert "PONG" in mtypes_p0 and "KAKAN" not in mtypes_p0
+    # The kong player pays, as for a discard.
+    assert env.turn_at_win == 0
+    # A robbed kong is never formed: the PONG stays and no kong is counted.
+    assert p0.melds == [{"type": "PONG", "tiles": [int(Tile.D3)] * 3, "from_pid": 2}]
+    assert env.n_gang == 0
+    # The robbed tile moves to the winner and leaves P0's tiles.
+    held = p0.hand + ([p0.drawn] if p0.drawn is not None else [])
+    assert sorted(held) == sorted(kept + [filler])
 
 
 @pytest.mark.parametrize("kind", ["ANGANG", "KAKAN"])
