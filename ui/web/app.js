@@ -9,11 +9,13 @@ import { renderScoreChart } from './session-chart.mjs?v=session-reveal-1';
 import { meldCuePosition } from './meld-cue.mjs?v=right-top-1';
 
 // shortcut: carries settings saved before the rename; drop once returning players have loaded it.
-for (const key of Object.keys(localStorage).filter(key => key.startsWith('qinghe-'))) {
-  const renamed = 'mahjong16-' + key.slice('qinghe-'.length);
-  if (localStorage.getItem(renamed) === null) localStorage.setItem(renamed, localStorage.getItem(key));
-  localStorage.removeItem(key);
-}
+try {
+  for (const key of Object.keys(localStorage).filter(key => key.startsWith('qinghe-'))) {
+    const renamed = 'mahjong16-' + key.slice('qinghe-'.length);
+    if (localStorage.getItem(renamed) === null) localStorage.setItem(renamed, localStorage.getItem(key));
+    localStorage.removeItem(key);
+  }
+} catch {}  // A full or blocked store must not stop the table from loading.
 
 const $ = id => document.getElementById(id);
 // Programmatic focus can inherit a keyboard ring after mouse/touch input.

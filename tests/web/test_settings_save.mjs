@@ -10,7 +10,7 @@ const handler = source.slice(source.indexOf("  $('save-settings').onclick=async"
   source.indexOf("\n};\n$('new-game').onclick"));
 
 test('settings saved under the old name carry over without overwriting newer ones', () => {
-  const start = source.indexOf('for (const key of Object.keys(localStorage)');
+  const start = source.indexOf('try {\n  for (const key of Object.keys(localStorage)');
   const migrate = source.slice(start, source.indexOf('\nconst $ =', start));
   const localStorage = {'qinghe-pace':'fast', 'qinghe-sound':'true', 'mahjong16-sound':'false', other:'x'};
   Object.defineProperties(localStorage, {
@@ -20,6 +20,11 @@ test('settings saved under the old name carry over without overwriting newer one
   });
   vm.runInContext(migrate, vm.createContext({localStorage}));
   assert.deepEqual({...localStorage}, {'mahjong16-pace':'fast', 'mahjong16-sound':'false', other:'x'});
+  const full = Object.defineProperties({'qinghe-pace':'fast'}, {
+    getItem:{value:() => null}, setItem:{value:() => { throw new Error('QuotaExceededError'); }},
+  });
+  assert.doesNotThrow(() => vm.runInContext(migrate, vm.createContext({localStorage:full})),
+    'a full store must not stop the table from loading');
 });
 
 test('settings save syncs preferences, preserves newer dialogs and restores controls after failure', async () => {

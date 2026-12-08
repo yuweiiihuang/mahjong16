@@ -39,6 +39,9 @@ def test_home_is_read_only_and_explicit_table_reload_preserves_the_deal(tmp_path
         assert call(address, '/api/state?table=invalid', cookie)[0] == 400
         assert call(address, '/api/preferences', cookie, {'auto_ting_discard': False},
                     {'X-Mahjong16-Session': 'invalid'})[0] == 400
+        # Tabs left open across the rename still send the old header name.
+        assert call(address, '/api/preferences', cookie, {'auto_ting_discard': False},
+                    {'X-Qinghe-Session': 'invalid'})[0] == 400
         assert handler.sessions[sid] is None
         assert call(address, path, cookie)[1]['session_id'] == table_id
         assert private_state(handler.sessions[sid].env) == deal

@@ -886,10 +886,15 @@ class WebHandler(SimpleHTTPRequestHandler):
         self.sessions[sid] = table
         return table.snapshot()
 
+    def table_header(self, name: str) -> str | None:
+        """Read a stale-tab guard header, also under its pre-rename name from open tabs."""
+        # shortcut: drop the X-Qinghe- fallback once open tabs have reloaded the renamed app.js.
+        return self.headers.get('X-Mahjong16-' + name) or self.headers.get('X-Qinghe-' + name)
+
     def room_for_table_write(self, sid: str) -> WebRoom | None:
         """Reject delayed preference or name writes aimed at a previous table."""
-        expected_room = self.headers.get('X-Mahjong16-Room')
-        expected_practice = self.headers.get('X-Mahjong16-Session')
+        expected_room = self.table_header('Room')
+        expected_practice = self.table_header('Session')
         try:
             room = self.rooms.get(sid)
         except ValueError:
@@ -1089,7 +1094,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                 room = self.room_for_table_write(sid)
                 if room is None:
                     with self.session_lock:
-                        sid, table = self.table(self.headers.get('X-Mahjong16-Session') or None)
+                        sid, table = self.table(self.table_header('Session') or None)
                         with table.lock:
                             table.check_recording()
                             table.record_seat(0, {**table.record_players[0], 'name': name})
@@ -1106,7 +1111,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                     room = self.rooms.get(sid)
                 except ValueError:
                     with self.session_lock:
-                        sid, table = self.table(self.headers.get('X-Mahjong16-Session') or None)
+                        sid, table = self.table(self.table_header('Session') or None)
                         with table.lock:
                             table.set_ai_levels(body.get('levels'))
                             data = table.snapshot()
@@ -1124,7 +1129,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                 room = self.room_for_table_write(sid)
                 if room is None:
                     with self.session_lock:
-                        sid, table = self.table(self.headers.get('X-Mahjong16-Session') or None)
+                        sid, table = self.table(self.table_header('Session') or None)
                         with table.lock:
                             table.auto_ting_discard[0] = enabled
                             playback = []
@@ -1171,7 +1176,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                 return
             with self.session_lock:
                 sid = self.identity()
-                expected = self.headers.get('X-Mahjong16-Session') or None
+                expected = self.table_header('Session') or None
                 try:
                     _, table = self.table(expected)
                 except PracticeRecoveryBlocked:

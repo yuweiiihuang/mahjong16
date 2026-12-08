@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
   identity:
     environment:
-      APP_NAME: 青禾麻將
+      APP_NAME: mahjong16
     restart: unless-stopped
   proxy:
     restart: unless-stopped

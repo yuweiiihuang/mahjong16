@@ -57,7 +57,7 @@ services:
       AUTO_CREATE_OIDC_CLIENT_SECRET: "false"
       WEBAUTHN_USER_VERIFICATION: required
       WEBAUTHN_ALLOW_SYNCED_PASSKEYS: "true"
-      APP_NAME: 青禾麻將測試
+      APP_NAME: mahjong16 測試
       ANALYTICS_DISABLED: "true"
       VERSION_CHECK_DISABLED: "true"
       ICON_LIBRARY_URL: disabled
