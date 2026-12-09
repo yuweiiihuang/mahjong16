@@ -82,6 +82,18 @@ class TableSetupMixin:
         else:
             self.dealer_pid = self.seating_order[0] if self.seating_order else 0
 
+        # 門風：本手開門位為東、依座次逆時針（台數表引用 wiki）；座位風位整將不變。
+        preset_opener = getattr(self, "preset_opener_pid", None)
+        if isinstance(preset_opener, int) and 0 <= preset_opener < self.rules.n_players:
+            self.opener_pid = int(preset_opener)
+        else:
+            self.opener_pid = self.seating_order[0] if self.seating_order else 0
+        start = self._seat_index.get(self.opener_pid, 0)
+        self.men_feng = [None] * self.rules.n_players
+        order = self.seating_order
+        for i in range(len(order)):
+            self.men_feng[order[(start + i) % len(order)]] = winds_cycle[i]
+
         self.quan_feng = (
             getattr(self, "preset_quan_feng", None)
             or getattr(self, "quan_feng", "E")

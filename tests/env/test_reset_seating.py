@@ -36,3 +36,20 @@ def test_preset_overrides_bypass_randomization():
     assert env.turn == 2
     assert env.quan_feng == "S"
     assert env.dealer_streak == 3
+
+
+def test_opener_defaults_to_the_east_seat():
+    env = Mahjong16Env(Ruleset(), seed=5)
+    env.reset()
+    assert env.opener_pid == env.seating_order[0]
+    assert env.men_feng == env.seat_winds
+
+
+def test_preset_opener_rotates_men_feng_but_not_seating():
+    env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=False), seed=1)
+    env.preset_opener_pid = 2
+    env.reset()
+    assert env.opener_pid == 2
+    assert env.men_feng == ['W', 'N', 'E', 'S']
+    assert env.seat_winds == ['E', 'S', 'W', 'N']
+    assert env.seating_order == [0, 1, 2, 3]

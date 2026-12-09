@@ -560,3 +560,13 @@ def test_dealer_flower_win_keeps_dealer_tai():
     breakdown = acc.to_breakdown()[ctx.winner]
     assert _points(breakdown, "ba_xian") == SCORING_VALUES["ba_xian"]
     assert _points(breakdown, "dealer") == 3  # 1 dealer tai + 2 for one consecutive win
+
+
+def test_scoring_context_uses_men_feng_not_seat_winds():
+    from domain import Mahjong16Env
+
+    env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=False), seed=1)
+    env.preset_opener_pid = 2
+    env.reset()
+    ctx = ScoringContext.from_env(env, SCORING_TABLE)
+    assert ctx.seat_winds == ['W', 'N', 'E', 'S']

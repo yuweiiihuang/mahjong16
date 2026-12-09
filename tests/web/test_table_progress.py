@@ -57,6 +57,8 @@ def test_round_winds_and_reseating_follow_shared_manager():
     assert table.manager.state.jang_count == 1
     assert sorted(result['seating_order']) == [0, 1, 2, 3]
     assert result['seat_winds'][result['dealer']] == 'E'
+    assert result['opener'] in range(4)
+    assert table.manager.state.seat_winds == table.env.seat_winds
 
 
 @pytest.mark.parametrize('flower_type,source', [('ba_xian', 'TSUMO'), ('qi_qiang_yi', 'RON')])

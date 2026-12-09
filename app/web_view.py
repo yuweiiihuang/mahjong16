@@ -13,7 +13,7 @@ def relative_snapshot(state: dict, viewer: int) -> dict:
             state[key] = [state[key][pid] for pid in order]
     if 'final_hands' in state:
         state['final_hands'] = [state['final_hands'][pid] for pid in order]
-    for key in ('player', 'actor', 'winner', 'dealer'):
+    for key in ('player', 'actor', 'winner', 'dealer', 'opener'):
         state[key] = relative(state[key])
     state['seating_order'] = [relative(pid) for pid in state['seating_order']]
     if state['last_discard']:

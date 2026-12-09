@@ -29,8 +29,8 @@ STATE_FIELDS = (
     "n_gang", "reaction_queue", "reaction_idx", "claims", "reaction_responses",
     "last_discard", "done", "winner", "win_source", "win_tile", "turn_at_win",
     "win_by_gang_draw", "win_by_qiang_gang", "_recent_gang_draw_pid", "qiang_gang_mode",
-    "pending_kakan", "_public_live", "seat_winds", "seating_order", "_seat_index",
-    "dealer_pid", "quan_feng", "dealer_streak", "winner_is_dealer", "turn", "phase",
+    "pending_kakan", "_public_live", "seat_winds", "opener_pid", "men_feng", "seating_order",
+    "_seat_index", "dealer_pid", "quan_feng", "dealer_streak", "winner_is_dealer", "turn", "phase",
 )
 
 
@@ -112,6 +112,7 @@ class HandRecorder:
             "hand_id": str(uuid4()), "rules": asdict(env.rules),
             "scoring": asdict(self._table), "seed": env.reset_rng_seed,
             "setup": {"wall": list(env.wall), "seat_winds": list(env.seat_winds),
+                      "opener_pid": env.opener_pid,
                       "dealer_pid": env.dealer_pid, "quan_feng": env.quan_feng,
                       "dealer_streak": env.dealer_streak},
             "steps": [], "status": "incomplete", "settlement": None,
@@ -199,7 +200,7 @@ def replay_hand(document: dict) -> MahjongEnvironment:
                 self.wall = list(wall)
 
         env = ReplayEnvironment(rules, seed=0)
-        for key in ("seat_winds", "dealer_pid", "quan_feng", "dealer_streak"):
+        for key in ("seat_winds", "opener_pid", "dealer_pid", "quan_feng", "dealer_streak"):
             setattr(env, f"preset_{key}", deepcopy(document["setup"][key]))
         env.reset()
         if private_state(env) != document["initial_state"]:

@@ -521,7 +521,7 @@ class WebTable:
             'actor': None if env.done or env.phase == 'REACTION' else self.actor(),
             'done': env.done,
             'winner': env.winner, 'win_source': env.win_source,
-            'dealer': env.dealer_pid, 'events': deepcopy(self.events),
+            'dealer': env.dealer_pid, 'opener': env.opener_pid, 'events': deepcopy(self.events),
             'round': self.round, 'quan_feng': env.quan_feng,
             # Use the hand's starting manager state; settlement already advances the next hand.
             'jang_count': self.hand_manager_state.get('jang_count'),
