@@ -627,6 +627,17 @@ test('table indicator separates round-wind sectors from turn lamps after seat ch
   assert.ok(!text.some(t => t.color === '#102d29'), 'reaction actor never lights a wind');
   view.updateIndicator(null);
   assert.ok(text.some(t => t.value === '—'));
+  state.done = false; state.opener = 2; state.phase = undefined;
+  view.updateIndicator(state);
+  const marks = text.filter(t => t.value === '開');
+  assert.equal(marks.length, 1);
+  assert.deepEqual([marks[0].x, marks[0].y], [256, 156]);
+  state.waiting = true;
+  view.updateIndicator(state);
+  assert.ok(!text.some(t => t.value === '開'));
+  delete state.waiting; delete state.opener;
+  view.updateIndicator(state);
+  assert.ok(!text.some(t => t.value === '開'));
 });
 
 

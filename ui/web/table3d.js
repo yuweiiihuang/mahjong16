@@ -3,6 +3,7 @@ import { DEFAULT_TILE_FONT, validTileFont, tileAsset } from './tile-fonts.mjs?v=
 import * as THREE from './vendor/three.module.js';
 import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 import { loadTileImage } from './tile-images.mjs';
+import { doorWinds } from './door-wind.mjs?v=opener-1';
 
 // All seats share these physical dimensions, this table, and this camera.
 const TILE = { width: 1, height: 1.4, depth: .42, pitch: 1.045 };
@@ -120,6 +121,7 @@ export class MahjongTableView {
     const order = state?.seating_order || [0,1,2,3];
     const ownSeat = order.indexOf(0);
     const angles = [Math.PI/2,0,-Math.PI/2,Math.PI];
+    const showOpener = Boolean(doorWinds(state));
     angles.forEach((angle, seat) => {
       const pid = order[(ownSeat+seat)%4];
       const wind = state?.seat_winds[pid] || ['E','S','W','N'][pid];
@@ -149,6 +151,10 @@ export class MahjongTableView {
       ctx.arc(256,256,82,angle+Math.PI/4,angle-Math.PI/4,true);
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle='#dfdbc6'; ctx.lineWidth=2; ctx.stroke();
+      if (showOpener && pid === state.opener) {
+        ctx.fillStyle = '#153e32'; ctx.font = `700 30px ${this.uiFont||'sans-serif'}`;
+        ctx.fillText('開', 256+Math.cos(angle)*100, 256+Math.sin(angle)*100);
+      }
     });
     ctx.fillStyle='#153e32'; ctx.font='600 102px ui-monospace,"SFMono-Regular",monospace';
     ctx.fillText(state ? String(state.remaining) : '—',256,256);

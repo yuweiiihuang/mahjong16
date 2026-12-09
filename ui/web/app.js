@@ -7,6 +7,7 @@ import { loadTileImage } from './tile-images.mjs';
 import { randomPlayerName } from './player-names.mjs?v=selected-names-8';
 import { renderScoreChart } from './session-chart.mjs?v=session-reveal-1';
 import { meldCuePosition } from './meld-cue.mjs?v=right-top-1';
+import { doorWinds } from './door-wind.mjs?v=opener-1';
 
 // shortcut: carries settings saved before the rename; drop once returning players have loaded it.
 try {
@@ -520,7 +521,7 @@ function render(){
   });
   document.querySelector('.compass').setAttribute('aria-label',
     state.room && !state.room.started ? '等待朋友入座' :
-      `${$('round-wind').textContent}；剩餘 ${state.remaining} 張；${state.done ? '本局結束' : state.phase === 'REACTION' || state.actor === null ? '等待回應' : `輪到${winds[['E','S','W','N'].indexOf(state.seat_winds[state.actor])]}家`}`);
+      `${$('round-wind').textContent}；剩餘 ${state.remaining} 張；${doorWinds(state) ? `${winds[['E','S','W','N'].indexOf(state.seat_winds[state.opener])]}家開門；` : ''}${state.done ? '本局結束' : state.phase === 'REACTION' || state.actor === null ? '等待回應' : `輪到${winds[['E','S','W','N'].indexOf(state.seat_winds[state.actor])]}家`}`);
   for (const pid of [1,2,3]) $(`seat-${pid}`).replaceChildren(person(pid));
   $('me').replaceChildren(person(0));
   $('flowers').replaceChildren();
@@ -706,6 +707,7 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
   const start = winner === null ? 0 : seats.indexOf(winner);
   const order = [...seats.slice(start), ...seats.slice(0, start)];
   modal(winner === null ? title : `${playerNames[winner]} ${title}`, `<p class="result-caption">第 ${snapshot.round} 局 · ${winner === null ? '本局無輸贏' : `底 ${result.base_points} · 每台 ${result.tai_points}`}</p><div id="result-players" role="region" aria-label="四家結算" tabindex="0"></div><div class="result-actions"><button class="modal-primary" id="result-new">下一局　→</button></div>`, 'result-dialog');
+  const door = doorWinds(snapshot);
   for (const pid of order) {
     const player = snapshot.final_hands?.[pid];
     const card = document.createElement('section');
@@ -714,7 +716,7 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
     const header = document.createElement('div'); header.className = 'result-player-heading';
     const name = escapeHtml(playerNames[pid]);
     const wind = winds[['E','S','W','N'].indexOf(snapshot.seat_winds[pid])];
-    header.innerHTML = `<div class="result-identity"><span class="result-wind" aria-label="${wind}家">${wind}</span><div class="result-person"><div class="result-name-line"><strong title="${name}">${name}</strong>${pid === 0 ? '<span class="result-self">你</span>' : ''}</div><span class="result-status">${snapshot.dealer === pid ? '<span class="dealer">莊家</span>' : ''}${pid === winner ? '<span class="result-badge">胡牌</span>' : ''}${pid === result.payer ? '<span class="result-payer">放槍</span>' : ''}</span></div></div>`;
+    header.innerHTML = `<div class="result-identity"><span class="result-wind" aria-label="${wind}家">${wind}</span><div class="result-person"><div class="result-name-line"><strong title="${name}">${name}</strong>${pid === 0 ? '<span class="result-self">你</span>' : ''}</div><span class="result-status">${door ? `<span class="result-door" aria-label="本局門風${winds[['E','S','W','N'].indexOf(door[pid])]}">門風 ${winds[['E','S','W','N'].indexOf(door[pid])]}</span>` : ''}${snapshot.dealer === pid ? '<span class="dealer">莊家</span>' : ''}${pid === winner ? '<span class="result-badge">胡牌</span>' : ''}${pid === result.payer ? '<span class="result-payer">放槍</span>' : ''}</span></div></div>`;
     const points = document.createElement('div'); points.className = 'result-points';
     for (const [label, value] of [['本局', result.payments[pid]], ['累積', snapshot.totals[pid]]]) {
       const amount = document.createElement('span');
@@ -1697,7 +1699,7 @@ function setTableUrl({table, room} = {}) {
 
 const tableReady = (async () => {
   try {
-    const { MahjongTableView } = await import('./table3d.js?v=font-tokens-1');
+    const { MahjongTableView } = await import('./table3d.js?v=opener-1');
     tableView = new MahjongTableView(document.querySelector('.table'), undefined, tileFont);
     tableView.onProject = syncProjection;
     tableView.renderer.shadowMap.enabled = !compact;
