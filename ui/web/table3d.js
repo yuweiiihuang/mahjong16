@@ -15,6 +15,9 @@ const OWN_HAND_Z = 1.8;
 const ANGLES = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 const SEATS = [[0, 9.1], [11.2, 0], [0, -9.1], [-11.2, 0]];
 const RIVERS = [[0, 3.3], [4.45, 0], [0, -3.3], [-4.45, 0]];
+// Round-wind dice cup right of the compass; tests keep it clear of every river.
+const DIE_CUP = { radius: .55, squash: .82, x: 2.88, z: 1.53 };
+const WIND_TILE = { E: 27, S: 28, W: 29, N: 30 };
 const DISCARD_FALLBACK_MS = 1000;
 
 export class MahjongTableView {
@@ -107,7 +110,52 @@ export class MahjongTableView {
     const display = new THREE.Mesh(new THREE.PlaneGeometry(4.08,4.08),
       new THREE.MeshBasicMaterial({map:this.indicatorTexture,toneMapped:false,transparent:true}));
     display.rotation.x=-Math.PI/2; display.position.y=.302; this.scene.add(display);
+    this.scene.add(this.makeRoundWindDie());
     this.updateIndicator(null);
+  }
+
+  makeRoundWindDie() {
+    const R = DIE_CUP.radius, cut = R * .62, rim = Math.sqrt(R * R - cut * cut);
+    const side = rim * 1.32, start = Math.acos(cut / R), h = side / 2;
+    const shellMaterial = this.jade.clone();
+    shellMaterial.side = THREE.DoubleSide; // the inside, not the felt, shows around the die
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 32, 0, Math.PI * 2,
+      start, Math.PI - start), shellMaterial);
+    const top = new THREE.Shape(); top.absarc(0, 0, rim, 0, Math.PI * 2);
+    const hole = new THREE.Path();
+    hole.moveTo(-h, -h); hole.lineTo(h, -h); hole.lineTo(h, h); hole.lineTo(-h, h);
+    hole.closePath(); top.holes.push(hole);
+    const cap = new THREE.Mesh(new THREE.ShapeGeometry(top, 48), this.jade);
+    cap.rotation.x = -Math.PI / 2; cap.position.y = cut;
+    const size = side * .995;
+    const die = new THREE.Mesh(new RoundedBoxGeometry(size, size, size, 3, size * .06), this.ivory);
+    die.position.y = cut - size / 2 + .012;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(size * .86, size * .86));
+    face.rotation.x = -Math.PI / 2; face.position.y = cut + .014; face.visible = false;
+    shell.castShadow = true;
+    shell.receiveShadow = cap.receiveShadow = die.receiveShadow = true;
+    const group = new THREE.Group(); group.add(shell, cap, die, face);
+    group.scale.y = DIE_CUP.squash;
+    group.position.set(DIE_CUP.x, R * DIE_CUP.squash - .06, DIE_CUP.z);
+    this.roundWindFace = face;
+    return group;
+  }
+
+  updateRoundWindDie(state) {
+    const face = this.roundWindFace;
+    if (!face) return;
+    const source = this.faceMaterials.get(WIND_TILE[state?.quan_feng]);
+    face.visible = Boolean(source);
+    if (!source) return;
+    this.dieFaceMaterials ||= new WeakMap();
+    if (!this.dieFaceMaterials.has(source)) {
+      // Tile faces are 384×538; show the centred square on the die.
+      const map = source.map.clone(), k = 384 / 538;
+      map.repeat.set(1, k); map.offset.set(0, (1 - k) / 2); map.needsUpdate = true;
+      const material = source.clone(); material.map = map;
+      this.dieFaceMaterials.set(source, material);
+    }
+    face.material = this.dieFaceMaterials.get(source);
   }
 
   updateIndicator(state) {
@@ -121,7 +169,7 @@ export class MahjongTableView {
     const order = state?.seating_order || [0,1,2,3];
     const ownSeat = order.indexOf(0);
     const angles = [Math.PI/2,0,-Math.PI/2,Math.PI];
-    const showOpener = Boolean(doorWinds(state));
+    const door = doorWinds(state); // green marks the seat whose door wind is East this hand
     angles.forEach((angle, seat) => {
       const pid = order[(ownSeat+seat)%4];
       const wind = state?.seat_winds[pid] || ['E','S','W','N'][pid];
@@ -144,17 +192,12 @@ export class MahjongTableView {
     ctx.strokeStyle='#d1c8b5'; ctx.lineWidth=2; ctx.stroke();
     angles.forEach((angle, seat) => {
       const pid = order[(ownSeat+seat)%4];
-      const wind = state?.seat_winds[pid] || ['E','S','W','N'][pid];
-      ctx.fillStyle = state && wind === state.quan_feng ? '#78ab7d' : '#eae6d5';
+      ctx.fillStyle = door && pid === state.opener ? '#78ab7d' : '#eae6d5';
       ctx.beginPath();
       ctx.arc(256,256,118,angle-Math.PI/4,angle+Math.PI/4);
       ctx.arc(256,256,82,angle+Math.PI/4,angle-Math.PI/4,true);
       ctx.closePath(); ctx.fill();
       ctx.strokeStyle='#dfdbc6'; ctx.lineWidth=2; ctx.stroke();
-      if (showOpener && pid === state.opener) {
-        ctx.fillStyle = '#153e32'; ctx.font = `700 30px ${this.uiFont||'sans-serif'}`;
-        ctx.fillText('開', 256+Math.cos(angle)*100, 256+Math.sin(angle)*100);
-      }
     });
     ctx.fillStyle='#153e32'; ctx.font='600 102px ui-monospace,"SFMono-Regular",monospace';
     ctx.fillText(state ? String(state.remaining) : '—',256,256);
@@ -404,6 +447,7 @@ export class MahjongTableView {
     this.seatPositions = state.players.map((_, pid) =>
       (state.seating_order.indexOf(pid) - state.seating_order.indexOf(0) + 4) % 4);
     this.updateIndicator(state);
+    this.updateRoundWindDie(state);
     this.latestPointer = null;
     this.tiles.clear();this.handObjects=[];
     const event = state.events?.at(-1);

@@ -580,7 +580,7 @@ test('kongs use three base tiles and one centered top tile with correct visibili
   }
 });
 
-test('table indicator separates round-wind sectors from turn lamps after seat changes', () => {
+test('table indicator separates the opener sector from turn lamps after seat changes', () => {
   const text = [], arcs = [], fills = [];
   const ctx = {
     clearRect() { text.length = 0; arcs.length = 0; fills.length = 0; },
@@ -592,14 +592,14 @@ test('table indicator separates round-wind sectors from turn lamps after seat ch
   Object.assign(view, {indicatorContext:ctx, indicatorTexture:{}});
   const state = {
     seating_order:[2,3,0,1], seat_winds:['W','N','E','S'],
-    remaining:28, actor:0, done:false, quan_feng:'E',
+    remaining:28, actor:0, done:false, quan_feng:'E', opener:2,
   };
   for (let actor = 0; actor < 4; actor++) {
     state.actor = actor;
     view.updateIndicator(state);
     assert.equal(arcs.length, 18, 'turn lamps and four inner round-wind sectors');
     assert.deepEqual(fills.slice(-4), ['#eae6d5','#eae6d5','#78ab7d','#eae6d5'],
-      'East round belongs at the top after this seating change, independently of actor');
+      'the opener sits at the top after this seating change, independently of actor');
     assert.deepEqual(arcs.slice(1,9).map(a => a[2]), [238,132,238,132,238,132,238,132]);
     assert.deepEqual(arcs.slice(-8).map(a => a[2]), [118,82,118,82,118,82,118,82],
       'round wind is a ring that leaves the number plate clear');
@@ -611,13 +611,18 @@ test('table indicator separates round-wind sectors from turn lamps after seat ch
     assert.equal(fills.slice(1,5).filter(color => color.endsWith('26')).length, 3,
       'only the actor\'s turn lamp is fully coloured');
     assert.deepEqual(lamps.map(t => t.value), ['西','北','東','南']);
+    assert.ok(!text.some(t => t.value === '開'));
   }
-  for (const [wind, sector] of [['W',0],['N',1],['E',2],['S',3]]) {
-    state.quan_feng = wind;
+  for (const opener of [0,1,2,3]) {
+    state.opener = opener;
     view.updateIndicator(state);
-    assert.equal(fills.slice(-4).indexOf('#78ab7d'),sector);
-    assert.equal(fills.filter(color => color === '#78ab7d').length,1);
+    assert.equal(fills.slice(-4).indexOf('#78ab7d'), opener);
+    assert.equal(fills.filter(color => color === '#78ab7d').length, 1);
+    assert.ok(!text.some(t => t.value === '開'));
   }
+  state.opener = 2; state.quan_feng = 'S';
+  view.updateIndicator(state);
+  assert.equal(fills.slice(-4).indexOf('#78ab7d'), 2, 'round wind no longer moves the green sector');
   state.done = true;
   view.updateIndicator(state);
   assert.ok(!text.some(t => t.color === '#102d29'));
@@ -627,19 +632,66 @@ test('table indicator separates round-wind sectors from turn lamps after seat ch
   assert.ok(!text.some(t => t.color === '#102d29'), 'reaction actor never lights a wind');
   view.updateIndicator(null);
   assert.ok(text.some(t => t.value === '—'));
-  state.done = false; state.opener = 2; state.phase = undefined;
-  view.updateIndicator(state);
-  const marks = text.filter(t => t.value === '開');
-  assert.equal(marks.length, 1);
-  assert.deepEqual([marks[0].x, marks[0].y], [256, 156]);
+  state.done = false; state.phase = undefined; state.opener = 2;
   state.waiting = true;
   view.updateIndicator(state);
+  assert.ok(!fills.includes('#78ab7d'));
   assert.ok(!text.some(t => t.value === '開'));
   delete state.waiting; delete state.opener;
   view.updateIndicator(state);
+  assert.ok(!fills.includes('#78ab7d'));
   assert.ok(!text.some(t => t.value === '開'));
+  view.updateIndicator(null);
 });
 
+
+function roundWindDie() {
+  const view = Object.create(MahjongTableView.prototype);
+  const faceMaterials = new Map([27, 28, 29, 30].map(id =>
+    [id, new THREE.MeshBasicMaterial({map: new THREE.Texture({tile: id})})]));
+  Object.assign(view, {
+    ivory: new THREE.MeshBasicMaterial(), jade: new THREE.MeshBasicMaterial(), faceMaterials,
+  });
+  const cup = view.makeRoundWindDie();
+  cup.updateMatrixWorld(true);
+  return {view, cup, faceMaterials};
+}
+
+test('round-wind die shows the round wind tile face and hides without one', () => {
+  const {view, faceMaterials} = roundWindDie();
+  ['E','S','W','N'].forEach((wind, i) => {
+    view.updateRoundWindDie({quan_feng: wind});
+    assert.equal(view.roundWindFace.visible, true);
+    assert.equal(view.roundWindFace.material.map.image.tile, 27 + i);
+  });
+  view.updateRoundWindDie({quan_feng: 'E'});
+  const material = view.roundWindFace.material;
+  view.updateRoundWindDie({quan_feng: 'E'});
+  assert.equal(view.roundWindFace.material, material, 'cached per source material');
+  assert.ok(Math.abs(material.map.repeat.y - 384 / 538) < 1e-9);
+  assert.equal(faceMaterials.get(27).map.repeat.y, 1);
+  for (const state of [null, {quan_feng: undefined}]) {
+    view.updateRoundWindDie(state);
+    assert.equal(view.roundWindFace.visible, false);
+  }
+  view.faceMaterials = new Map();
+  view.updateRoundWindDie({quan_feng: 'E'});
+  assert.equal(view.roundWindFace.visible, false);
+});
+
+test('round-wind die clears the compass and every full or overflowing river', () => {
+  const {cup} = roundWindDie();
+  const box = new THREE.Box3().setFromObject(cup);
+  assert.ok(box.min.x > 2.08 && box.min.y > -.1 && box.max.z <= 2.08 + 1e-6);
+  for (const riverCount of [18, 24, 30, 64]) {
+    for (const meldCount of [0, 5]) {
+      for (const tile of layout(meldCount, 3, -1, riverCount, true)) {
+        assert.ok(!tile.box.intersectsBox(box),
+          `${riverCount} discards, ${meldCount} melds: seat ${tile.pid} tile hits the die cup`);
+      }
+    }
+  }
+});
 
 test('full and overflowing rivers clear hands, melds, flowers and rivers in every seat', () => {
   for (const flowerSeat of [-1,0,1,2,3]) {
