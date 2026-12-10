@@ -461,8 +461,8 @@ def test_http_form_login_cookie_and_request_boundaries(online_server):
     assert request('GET', '/api/state', cookie=cookie + 'x')[0] == 401
     expired_signature = hmac.new(handler.access_authorization, b'1', 'sha256').hexdigest()
     assert request('GET', '/api/state',
-                   cookie=f'qinghe_access_{address[1]}=1.{expired_signature}')[0] == 401
-    assert request('GET', '/api/state', cookie=f'qinghe_access_{address[1]}=123.\xff')[0] == 401
+                   cookie=f'mahjong16_access_{address[1]}=1.{expired_signature}')[0] == 401
+    assert request('GET', '/api/state', cookie=f'mahjong16_access_{address[1]}=123.\xff')[0] == 401
 
 
 def test_http_static_files_hide_private_paths_and_outside_links(online_server, tmp_path,
@@ -532,7 +532,7 @@ def test_http_invites_cookie_seat_auth_and_long_poll(online_server):
     assert request('/api/preferences', {'auto_ting_discard': 'false'}, cookies[1])[0] == 400
     assert request('/api/preferences', {'auto_ting_discard': True}, cookies[1])[1]['auto_ting_discard']
     assert len(handler.sessions) == 4
-    assert host.startswith(f'qinghe_{address[1]}=')
+    assert host.startswith(f'mahjong16_{address[1]}=')
     assert request('/api/room/name', {'name': '海底撈月餅'}, cookies[1])[0] == 404
     resumed = request('/api/room/join', {'code': code, 'name': '改名'}, cookies[1])[1]
     assert resumed['room']['members'][0]['name'] == '碰碰胡椒粉0'

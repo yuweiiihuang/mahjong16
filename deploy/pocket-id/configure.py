@@ -68,7 +68,7 @@ def initialize(directory: Path, table_port: int = 18080, identity_port: int = 18
     authorization = base64.b64encode(f'friend:{backend_password}'.encode()).decode()
     client_secret = secrets.token_urlsafe(32)
     proxy = {
-        'provider': 'oidc', 'provider_display_name': '青禾麻將',
+        'provider': 'oidc', 'provider_display_name': 'mahjong16',
         'client_id': 'mahjong16-stage', 'client_secret': client_secret,
         'redirect_url': table + '/oauth2/callback',
         'oidc_issuer_url': identity, 'skip_oidc_discovery': True,
@@ -83,7 +83,7 @@ def initialize(directory: Path, table_port: int = 18080, identity_port: int = 18
         'skip_provider_button': True, 'set_xauthrequest': True,
         'pass_access_token': True,
         'session_store_type': 'redis', 'redis_connection_url': 'redis://sessions:6379/0',
-        'cookie_name': '__Host-qinghe_session' if public_url else 'mahjong_stage_session',
+        'cookie_name': '__Host-mahjong16_session' if public_url else 'mahjong_stage_session',
         'cookie_secret': base64.urlsafe_b64encode(secrets.token_bytes(32)).decode(),
         'cookie_secure': bool(public_url), 'cookie_httponly': True, 'cookie_samesite': 'lax',
         'cookie_expire': '12h', 'cookie_refresh': '1s',
@@ -103,7 +103,7 @@ def initialize(directory: Path, table_port: int = 18080, identity_port: int = 18
                                for key, value in proxy.items()) + '\n',
         'client.json': json.dumps({
             'id': 'mahjong16-stage',
-            'name': '青禾麻將' if public_url else '青禾麻將測試',
+            'name': 'mahjong16' if public_url else 'mahjong16 測試',
             'callbackURLs': [table + '/oauth2/callback'],
             'isPublic': False, 'pkceEnabled': True, 'skipConsent': False,
         }),

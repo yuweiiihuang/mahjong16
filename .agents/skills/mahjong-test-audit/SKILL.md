@@ -7,7 +7,7 @@ description: 為 Mahjong16 新增、修改或審查測試時評估行為覆蓋�
 
 用最小維護成本保護真實行為，不以測試數、覆蓋率或刪除行數作為成果。
 概念來源：[OpenClaw test-audit](https://github.com/openclaw/openclaw/blob/main/.agents/skills/test-audit/SKILL.md)。
-本版本以 Mahjong16 的規則引擎、WebTable、房間排程與 Qinghe Web UI 為責任邊界。
+本版本以 Mahjong16 的規則引擎、WebTable、房間排程與 Web UI 為責任邊界。
 
 ## 選擇範圍
 

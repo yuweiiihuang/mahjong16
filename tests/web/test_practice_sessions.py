@@ -26,7 +26,7 @@ def test_home_is_read_only_and_explicit_table_reload_preserves_the_deal(tmp_path
         handler.sessions.clear()  # A setup page can stay open through a process restart.
         handler.session_seen.clear()
         status, started, _ = call(address, '/api/start', cookie, {},
-                                  {'X-Qinghe-Session': table_id})
+                                  {'X-Mahjong16-Session': table_id})
         assert status == 200 and started['session_id'] == table_id
         deal = private_state(handler.sessions[sid].env)
         handler.sessions.clear()
@@ -37,6 +37,9 @@ def test_home_is_read_only_and_explicit_table_reload_preserves_the_deal(tmp_path
         assert handler.sessions[sid] is None
         assert call(address, '/api/practice', cookie, {})[0] == 400
         assert call(address, '/api/state?table=invalid', cookie)[0] == 400
+        assert call(address, '/api/preferences', cookie, {'auto_ting_discard': False},
+                    {'X-Mahjong16-Session': 'invalid'})[0] == 400
+        # Tabs left open across the rename still send the old header name.
         assert call(address, '/api/preferences', cookie, {'auto_ting_discard': False},
                     {'X-Qinghe-Session': 'invalid'})[0] == 400
         assert handler.sessions[sid] is None
@@ -77,7 +80,7 @@ def test_new_session_gate_switching_and_restart(tmp_path):
         assert len(stored_hands(path)) == 2
         action = next(a for a in second.snapshot()['legal_actions'] if a['type'] == 'DISCARD')
         assert call(address, '/api/action', cookie, action,
-                    {'X-Qinghe-Session': first_id})[0] == 400
+                    {'X-Mahjong16-Session': first_id})[0] == 400
         assert private_state(second.env) == second_private
         # Return to finished A: unfinished B must still block creating C.
         assert call(address, '/api/resume', cookie, {'hand_id': first['hand_id']})[0] == 200
@@ -99,8 +102,11 @@ def test_new_session_gate_switching_and_restart(tmp_path):
         # Select A durably before a real process/store restart.
         assert call(address, '/api/resume', cookie, {'hand_id': first['hand_id']})[0] == 200
     with server(path) as (address, handler, store):
-        cookie = f'qinghe_{address[1]}={sid}'  # Test server chooses a new port after restart.
-        _, returned, _ = call(address, '/api/state', cookie)
+        # A cookie from before the rename keeps the player; the test server also chose a new port.
+        cookie = f'qinghe_{address[1]}={sid}'
+        _, returned, reissued = call(address, '/api/state', cookie)
+        assert reissued.startswith(f'mahjong16_{address[1]}={sid};')
+        cookie = f'mahjong16_{address[1]}={sid}'
         assert returned['session_id'] == first_id
         assert returned['totals'] == first_totals
         assert len(stored_hands(path)) == 2

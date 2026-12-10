@@ -108,6 +108,11 @@ $tailscale = 'C:\Program Files\Tailscale\tailscale.exe'
 `proxy.cfg`，用 [設定產生器](../deploy/pocket-id/configure.py) 核對工作階段、token refresh
 和 CSRF 欄位，保留原 client/cookie secret 和 encryption key。套用後使用者應重新登入。
 
+從 `X-Qinghe-*` 標頭的版本升級時，Caddy 與 `web` 須一起換：Compose 不會因
+`routes.caddy` 內容改變而重建 `gateway`，只換其中一個會讓牌桌全部回 401。複製新的
+`routes.caddy` 後，以 `up -d --no-deps --force-recreate gateway web` 同時重建兩者；
+若 `web` 單獨換上新版而所有牌桌請求都回 401，表示 `gateway` 尚未重建。
+
 ## 備份與還原
 
 [牌譜的 SQLite 備份](docker.md#備份與還原)也包含帳號與玩家 ID 的對照。備份前核對

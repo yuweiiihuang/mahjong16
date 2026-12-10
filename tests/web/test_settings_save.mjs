@@ -9,6 +9,24 @@ const readLevels = source.slice(source.indexOf('  const readAiLevels ='),
 const handler = source.slice(source.indexOf("  $('save-settings').onclick=async"),
   source.indexOf("\n};\n$('new-game').onclick"));
 
+test('settings saved under the old name carry over without overwriting newer ones', () => {
+  const start = source.indexOf('try {\n  for (const key of Object.keys(localStorage)');
+  const migrate = source.slice(start, source.indexOf('\nconst $ =', start));
+  const localStorage = {'qinghe-pace':'fast', 'qinghe-sound':'true', 'mahjong16-sound':'false', other:'x'};
+  Object.defineProperties(localStorage, {
+    getItem:{value:key => Object.hasOwn(localStorage, key) ? localStorage[key] : null},
+    setItem:{value:(key, value) => { localStorage[key] = String(value); }},
+    removeItem:{value:key => { delete localStorage[key]; }},
+  });
+  vm.runInContext(migrate, vm.createContext({localStorage}));
+  assert.deepEqual({...localStorage}, {'mahjong16-pace':'fast', 'mahjong16-sound':'false', other:'x'});
+  const full = Object.defineProperties({'qinghe-pace':'fast'}, {
+    getItem:{value:() => null}, setItem:{value:() => { throw new Error('QuotaExceededError'); }},
+  });
+  assert.doesNotThrow(() => vm.runInContext(migrate, vm.createContext({localStorage:full})),
+    'a full store must not stop the table from loading');
+});
+
 test('settings save syncs preferences, preserves newer dialogs and restores controls after failure', async () => {
   for (const [replaced, roomMode, failure, done] of [
     [false,false], [true,false], [false,true], [false,false,'font'], [false,true,'request'], [false,false,null,true],
@@ -67,9 +85,9 @@ test('settings save syncs preferences, preserves newer dialogs and restores cont
     assert.equal(closed, replaced ? 0 : 1);
     assert.equal(presented, roomMode || done ? 0 : 1,
       'saving an already completed hand must keep settings until they close');
-    assert.equal(stored.get('qinghe-tile-font'), 'mahjong-jp');
-    assert.equal(stored.get('qinghe-pace'), roomMode ? 'fast' : 'natural');
-    assert.equal(stored.get('qinghe-auto-ting-discard'), 'false');
-    assert.equal(stored.get('qinghe-chi-mode'), 'tiles');
+    assert.equal(stored.get('mahjong16-tile-font'), 'mahjong-jp');
+    assert.equal(stored.get('mahjong16-pace'), roomMode ? 'fast' : 'natural');
+    assert.equal(stored.get('mahjong16-auto-ting-discard'), 'false');
+    assert.equal(stored.get('mahjong16-chi-mode'), 'tiles');
   }
 });

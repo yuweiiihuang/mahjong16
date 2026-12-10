@@ -7,7 +7,7 @@
 - Store execution reports, test audits, and temporary validation records in Git-ignored `logs/execution-reports/`; exclude them from commits and pushes. Reserve `docs/` for maintained documentation and keep generated files inside the workspace.
 
 ## Web UI Baseline
-- Use the Qinghe desktop table in `ui/web/` as the canonical Web UI design.
+- Use the desktop table in `ui/web/` as the canonical Web UI design.
 - Run through `python -m app.web --port 8000` (`app/web.py`); extend this UI without introducing another UI or an `app/web/` package that shadows the entry point.
 - For UI changes, let the user test locally and obtain explicit approval before pushing; reuse approval already given for the same changes.
 
