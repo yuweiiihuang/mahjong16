@@ -24,6 +24,7 @@
 - Use deterministic fixtures and seeds passed to `Mahjong16Env`, table managers, or bots; cover success, failure, and dead-wall cases where relevant.
 
 ## Task-Specific References
+- For rule or scoring behavior, read `docs/rules/README.md` and cite rule IDs in tests.
 - For Docker deployment, backup, or rollback, read `docs/docker.md`.
 - For authentication changes or cutover, read `docs/pocket-id.md` for individual accounts or
   `docs/gateway.md` for shared credentials and fallback.

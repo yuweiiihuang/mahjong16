@@ -8,7 +8,8 @@ from domain.tiles import Tile
 from tests.helpers.tile_pool import TilePool, move_tile_to_tail
 from domain.scoring.lookup import load_scoring_assets
 from domain.scoring.score_types import ScoringContext
-from domain.scoring.engine import score_with_breakdown
+from domain.scoring.engine import compute_payments, score_with_breakdown
+from domain.rules.hands import is_win_16
 
 
 def force_reset_env(include_flowers: bool = False) -> Mahjong16Env:
@@ -35,6 +36,7 @@ def force_reset_env(include_flowers: bool = False) -> Mahjong16Env:
     return env
 
 
+@pytest.mark.rule(id="QG")
 @pytest.mark.parametrize("from_drawn", [False, True])
 def test_kakan_triggers_qiang_gang_and_ron(from_drawn):
     env = force_reset_env(include_flowers=False)
@@ -81,8 +83,45 @@ def test_kakan_triggers_qiang_gang_and_ron(from_drawn):
     # The robbed tile moves to the winner and leaves P0's tiles.
     held = p0.hand + ([p0.drawn] if p0.drawn is not None else [])
     assert sorted(held) == sorted(kept + [filler])
+    # Settled as P0's discard: only P0 pays, and only to the winner.
+    table = load_scoring_assets(env.rules.scoring_profile, env.rules.scoring_overrides_path)
+    payments, breakdown = compute_payments(
+        ScoringContext.from_env(env, table), env.rules.base_points, env.rules.tai_points)
+    keys = {item["key"] for item in breakdown[1]}
+    assert "qiang_gang" in keys and "zimo" not in keys
+    assert payments[1] > 0 and payments[0] == -payments[1]
+    assert payments[2] == payments[3] == 0
 
 
+@pytest.mark.rule(id="QG")
+def test_angang_cannot_be_robbed():
+    env = force_reset_env(include_flowers=False)
+    pool = TilePool(include_flowers=False)
+    p0 = env.players[0]
+    p0.hand = pool.take([Tile.W6] * 3 + [
+        Tile.B2, Tile.B3, Tile.B4, Tile.B5, Tile.B6, Tile.B7, Tile.B8, Tile.B9,
+        Tile.S, Tile.S, Tile.N, Tile.N, Tile.C,
+    ])
+    p0.drawn = pool.take([Tile.W6])[0]
+    # P1 waits on W3 or W6, so the fourth W6 would complete their hand.
+    p1 = env.players[1]
+    p1.hand = pool.take([
+        Tile.W1, Tile.W2, Tile.W3, Tile.W7, Tile.W8, Tile.W9,
+        Tile.D1, Tile.D2, Tile.D3, Tile.D4, Tile.D5, Tile.D6,
+        Tile.B1, Tile.B1, Tile.W4, Tile.W5,
+    ])
+    assert is_win_16(p1.hand + [int(Tile.W6)], [], env.rules)
+    env.wall = pool.remaining()
+    move_tile_to_tail(env.wall, Tile.D9)
+
+    env.step({"type": "ANGANG", "tile": int(Tile.W6)}, pid=0)
+
+    assert env.phase == "TURN" and env.turn == 0 and not env.done
+    assert env.winner is None
+    assert p0.drawn == int(Tile.D9)
+
+
+@pytest.mark.rule(id="QG")
 @pytest.mark.parametrize("kind", ["ANGANG", "KAKAN"])
 @pytest.mark.parametrize("use_drawn", [False, True])
 @pytest.mark.parametrize("exhausted", [False, True])
@@ -132,6 +171,7 @@ def test_self_kong_requires_replacement_and_preserves_other_tiles(kind, use_draw
     assert player.river == [int(Tile.D9)]
 
 
+@pytest.mark.rule(id="QG")
 def test_scoring_flags_qiang_gang_and_gang_shang():
     # Build a scoring context to validate flags application without full env flow
     env = Mahjong16Env(Ruleset(include_flowers=False), seed=0)
