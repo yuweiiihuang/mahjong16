@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {appContext} from './app-context.mjs';
 import {readFileSync} from 'node:fs';
 import {sortHand} from '../../ui/web/hand-sort.mjs';
+import {doorWinds} from '../../ui/web/door-wind.mjs';
 const source = readFileSync(new URL('../../ui/web/app.js', import.meta.url), 'utf8');
 
 function settlementView(winSource = 'TSUMO', flowerWin = null) {
@@ -30,7 +31,7 @@ function settlementView(winSource = 'TSUMO', flowerWin = null) {
       tai:2,base_points:100,tai_points:20,payments:[-40,-60,140,-40],breakdown:[]}};
   let content, resultTitle;
   const ctx = appContext({state,names:['本人','放槍<玩家>','贏家','第四家'],sortOrder:[0,1,2,3],
-    $:id=>elements[id],document:{createElement:node},sortHand,winds:['東','南','西','北'],
+    $:id=>elements[id],document:{createElement:node},sortHand,doorWinds,winds:['東','南','西','北'],
     escapeHtml:value=>String(value).replaceAll('<','&lt;').replaceAll('>','&gt;'),
     labels:{CHI:'吃',ANGANG:'暗槓'},tile:id=>Object.assign(node('tile'),{id}),
     modal:(title,html)=>{resultTitle = title;content = html;}, newGame() {}});
@@ -71,6 +72,21 @@ test('settlement shows winner first and keeps melds, flowers, sorted hands and l
     amount.children.map(child=>child.textContent)), [['本局','-60'],['累積','900']]);
   assert.doesNotMatch(content,/score-players|settlement-table/);
   assert.doesNotMatch(content,/莊家付款/);
+});
+
+test('settlement labels each player\'s door wind when the opener is known', () => {
+  const {elements,state,ctx} = settlementView();
+  state.opener = 1;
+  elements['result-players'].children = [];
+  ctx.showResult();
+  const cards = elements['result-players'].children;
+  assert.deepEqual(cards.map(c=>c.children[0].innerHTML.match(/class="result-door"[^>]*>(.*?)<\/span>/)[1]),
+    ['門風 北','門風 東','門風 南','門風 西']);
+});
+
+test('settlement omits door winds for records without an opener', () => {
+  const {elements} = settlementView();
+  assert.ok(elements['result-players'].children.every(c=>!c.children[0].innerHTML.includes('result-door')));
 });
 
 test('every settlement hand and meld uses the viewer order rather than its owner preference', () => {

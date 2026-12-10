@@ -216,8 +216,9 @@ dialog{max-height:85dvh;overflow-y:auto}
 .result-status{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-height:16px}
 .result-status:empty{display:none}
 .result-name-line{display:flex;align-items:center;gap:3px;min-width:0}
-.result-person :is(.result-self,.dealer,.result-badge,.result-payer){display:inline-flex;align-items:center;justify-content:center;min-height:20px;margin:0;padding:2px 3px;border:0;border-radius:3px;font-size:var(--fs-sm);font-weight:500;line-height:1.2;white-space:nowrap;flex-shrink:0}
+.result-person :is(.result-self,.dealer,.result-badge,.result-payer,.result-door){display:inline-flex;align-items:center;justify-content:center;min-height:20px;margin:0;padding:2px 3px;border:0;border-radius:3px;font-size:var(--fs-sm);font-weight:500;line-height:1.2;white-space:nowrap;flex-shrink:0}
 .result-self{background:var(--hover);color:var(--text-secondary)}
+.result-status .result-door{background:var(--hover);color:var(--text-secondary)}
 .result-status .dealer{background:var(--badge);color:#456243}
 .result-player>.result-tiles{grid-column:2;grid-row:1;min-width:0}
 .result-player>.result-scoring{grid-column:2/-1}
