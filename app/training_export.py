@@ -32,6 +32,8 @@ def player_observation(env: MahjongEnvironment, pid: int) -> dict:
         'players': players, 'legal_actions': deepcopy(env.legal_actions(pid)),
         'dealer': env.dealer_pid, 'quan_feng': env.quan_feng,
         'seat_winds': list(env.seat_winds), 'dealer_streak': env.dealer_streak,
+        # 門風 scoring uses the per-hand wall opener, not the fixed seat_winds; both are public.
+        'men_feng': list(env.men_feng), 'opener': env.opener_pid,
     })
     return observation
 
