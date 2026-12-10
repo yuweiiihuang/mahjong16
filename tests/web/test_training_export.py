@@ -179,3 +179,17 @@ def test_write_failure_never_publishes_a_partial_dataset(tmp_path, monkeypatch):
         replay.main()
     assert not target.exists()
     assert not list(tmp_path.glob('.dataset.jsonl.*.tmp'))
+
+
+def test_observation_exports_the_per_hand_scoring_wind():
+    observations = []
+    for opener in (0, 2):
+        env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=False), seed=7)
+        env.preset_opener_pid = opener
+        env.reset()
+        observation = player_observation(env, 0)
+        assert observation['men_feng'] == env.men_feng
+        assert observation['opener'] == opener
+        observations.append(observation)
+    assert observations[0]['seat_winds'] == observations[1]['seat_winds']
+    assert observations[0]['men_feng'] != observations[1]['men_feng']
