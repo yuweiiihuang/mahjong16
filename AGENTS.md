@@ -6,7 +6,8 @@
 - Scripts in `scripts/` may be maintained when required by the task. Preserve historical `configs/` assets and keys consumed by `domain/scoring/lookup.py`; put new table options in `domain/rules/ruleset.py`.
 - Keep execution reports, test audits, and temporary validation records in Git-ignored `logs/`,
   one folder per event named `YYYY-MM-DD-topic`, e.g. `logs/2026-12-10-project-review/`. Start
-  each folder's `README.md` with `# Title`, a blank line, then `狀態：…`. List events with
+  each folder's `README.md` with `# Title`, a blank line, then `狀態：<state>（YYYY-MM-DD）`, where
+  state is 進行中, 完成, 待驗證, or 已放棄 and the date is when it was last confirmed. List events with
   `head -n 3 logs/*/README.md` instead of keeping an index. Put tool output such as simulation
   CSVs, benchmarks, and builds under `logs/tools/`, and reusable local how-tos under
   `logs/guides/`. Exclude `logs/` from commits and pushes.
