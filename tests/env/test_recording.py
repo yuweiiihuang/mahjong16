@@ -185,3 +185,15 @@ def test_illegal_action_and_external_mutation_do_not_create_recorded_steps():
     with pytest.raises(ValueError, match="之外"):
         env.step(action)
     assert recorder.document()["steps"] == []
+
+
+def test_replay_restores_the_wall_opener():
+    recorder = HandRecorder()
+    env = Mahjong16Env(Ruleset(), seed=8, recorder=recorder)
+    env.preset_opener_pid = 1
+    env.reset()
+    document = recorder.document()
+    assert document["setup"]["opener_pid"] == 1
+    replay = replay_hand(document)
+    assert replay.opener_pid == 1
+    assert replay.men_feng == env.men_feng

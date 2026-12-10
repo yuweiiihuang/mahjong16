@@ -101,9 +101,10 @@ class ScoringContext:
     win_by_qiang_gang: bool = False
     discard_count: int = 0
     open_meld_count: int = 0
-    # 新增：圈風、門風、莊家資訊（供風牌/莊家台計算）
+    # 新增：圈風、本手門風、莊家資訊（供風牌/莊家台計算）
     quan_feng: str | None = None         # 'E' | 'S' | 'W' | 'N'
-    seat_winds: list[str] | None = None  # 索引為 pid，值為 'E'/'S'/'W'/'N'
+    # 本手門風（開門位為東），用於門風刻與正花，非座位風位；索引為 pid，值 E/S/W/N
+    seat_winds: list[str] | None = None
     dealer_pid: int | None = None
     dealer_streak: int = 0
     flower_win_type: Optional[str] = None
@@ -162,7 +163,7 @@ class ScoringContext:
             win_by_gang_draw=bool(getattr(env, "win_by_gang_draw", False)),
             win_by_qiang_gang=bool(getattr(env, "win_by_qiang_gang", False)),
             quan_feng=getattr(env, "quan_feng", None),
-            seat_winds=getattr(env, "seat_winds", None),
+            seat_winds=getattr(env, "men_feng", None) or getattr(env, "seat_winds", None),
             dealer_pid=getattr(env, "dealer_pid", None),
             dealer_streak=int(getattr(env, "dealer_streak", 0) or 0),
             discard_count=int(getattr(env, "discard_count", 0) or 0),
