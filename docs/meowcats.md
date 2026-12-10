@@ -25,14 +25,14 @@ bridge 使用原 MCTS2／IS／TT 回合搜尋與 FlatMC `makeMoveDecision()` 反
 每次請選新的輸出目錄，建置拒絕覆寫既有產物，也不修改上游 checkout。
 
 ```bash
-mkdir -p logs/execution-reports/meowcats-build
+mkdir -p logs/tools/meowcats-build
 git clone https://github.com/fight5566jay/MeowCaTS_1.0.git \
-  logs/execution-reports/meowcats-build/upstream
-git -C logs/execution-reports/meowcats-build/upstream checkout --detach \
+  logs/tools/meowcats-build/upstream
+git -C logs/tools/meowcats-build/upstream checkout --detach \
   1e6ae5320d5e0d3d3b5d017ff83e05d02b9ba162
 .venv/bin/python scripts/build_meowcats.py \
-  logs/execution-reports/meowcats-build/upstream \
-  logs/execution-reports/meowcats-build/native
+  logs/tools/meowcats-build/upstream \
+  logs/tools/meowcats-build/native
 ```
 
 建置驗證來源版本與乾淨狀態、複製來源後套 patch、編譯 bridge，並從原程式生成
@@ -53,8 +53,8 @@ from app.training_export import player_observation
 from bots.meowcats import MeowCaTSStrategy
 
 # env 是呼叫端持有的 MahjongEnvironment；只把篩選後觀察傳給 bot。
-with MeowCaTSStrategy("logs/execution-reports/meowcats-build/native/bridge",
-                     "logs/execution-reports/meowcats-build/native/runtime",
+with MeowCaTSStrategy("logs/tools/meowcats-build/native/bridge",
+                     "logs/tools/meowcats-build/native/runtime",
                      env.rules) as bot:
     obs = player_observation(env, env.turn)
     obs["melds_all"] = [player["melds"] for player in obs["players"]]
@@ -75,8 +75,8 @@ with MeowCaTSStrategy("logs/execution-reports/meowcats-build/native/bridge",
 或 `close()` 回收程序。不要讓其他使用者修改執行檔、來源或 runtime 設定。
 
 ```bash
-MEOWCATS_BRIDGE="$PWD/logs/execution-reports/meowcats-build/native/bridge" \
-MEOWCATS_RUNTIME="$PWD/logs/execution-reports/meowcats-build/native/runtime" \
+MEOWCATS_BRIDGE="$PWD/logs/tools/meowcats-build/native/bridge" \
+MEOWCATS_RUNTIME="$PWD/logs/tools/meowcats-build/native/runtime" \
   .venv/bin/pytest -q tests/bots/test_meowcats.py
 ```
 
@@ -99,8 +99,8 @@ MEOWCATS_RUNTIME="$PWD/logs/execution-reports/meowcats-build/native/runtime" \
 
 ```bash
 .venv/bin/python -m app.web --port 8016 --record-db data/seat-ai-test.sqlite3 \
-  --meowcats-bridge logs/execution-reports/meowcats-build/native/bridge \
-  --meowcats-runtime logs/execution-reports/meowcats-build/native/runtime
+  --meowcats-bridge logs/tools/meowcats-build/native/bridge \
+  --meowcats-runtime logs/tools/meowcats-build/native/runtime
 ```
 
 未傳入這兩個參數時標準 AI 仍可使用，選進階會公開提示本手暫用標準。

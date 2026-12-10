@@ -7,13 +7,13 @@
 - 用途：統計戰報（CSV）中的 breakdown 標籤出現頻率。
 - 基本用法：
   - `python scripts/analyze_breakdown_flags.py [CSV檔路徑]`
-  - 若未指定 CSV，腳本會搜尋 `logs/` 內最新的戰報檔案並使用。
+  - 若未指定 CSV，腳本會搜尋 `logs/tools/sim/` 內最新的戰報檔案並使用。
 - 常見選項：
   - `--scoring-json PATH`：指定另一個計分設定 JSON 以決定旗標順序。
   - `--profile PROFILE_NAME`：指定計分 profile（預設 `taiwan_base`）。
   - `--only FLAG FLAG...`：只輸出特定旗標；順序仍遵照 JSON 定義。
 - 範例：
-  - `python scripts/analyze_breakdown_flags.py logs/2024-05-18/table.csv --only self_pick discard_win`
+  - `python scripts/analyze_breakdown_flags.py logs/tools/sim/table.csv --only zimo menqing_zimo`
 
 ## eval_league.py
 - 用途：建立多組代理（bot）對戰的聯盟賽，並彙整積分統計。

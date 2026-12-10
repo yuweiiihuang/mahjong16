@@ -4,7 +4,13 @@
 - Keep rules, scoring, and deterministic utilities in `domain/`, application entry points in `app/`, and bots in `bots/`.
 - Maintain Python entry points for headless play from a source checkout. Use `app.episode.HandEpisode` for a single hand and `app.session.SessionService` for multi-hand sessions.
 - Scripts in `scripts/` may be maintained when required by the task. Preserve historical `configs/` assets and keys consumed by `domain/scoring/lookup.py`; put new table options in `domain/rules/ruleset.py`.
-- Store execution reports, test audits, and temporary validation records in Git-ignored `logs/execution-reports/`; exclude them from commits and pushes. Reserve `docs/` for maintained documentation and keep generated files inside the workspace.
+- Keep execution reports, test audits, and temporary validation records in Git-ignored `logs/`,
+  one folder per event named `YYYY-MM-DD-topic`, e.g. `logs/2026-12-10-project-review/`. Start
+  each folder's `README.md` with `# Title`, a blank line, then `狀態：…`. List events with
+  `head -n 3 logs/*/README.md` instead of keeping an index. Put tool output such as simulation
+  CSVs, benchmarks, and builds under `logs/tools/`, and reusable local how-tos under
+  `logs/guides/`. Exclude `logs/` from commits and pushes.
+- Reserve `docs/` for maintained documentation and keep generated files inside the workspace.
 
 ## Web UI Baseline
 - Use the desktop table in `ui/web/` as the canonical Web UI design.
@@ -24,7 +30,8 @@
 - Use deterministic fixtures and seeds passed to `Mahjong16Env`, table managers, or bots; cover success, failure, and dead-wall cases where relevant.
 
 ## Task-Specific References
-- For rule or scoring behavior, read `docs/rules/README.md` and cite rule IDs in tests.
+- For rule or scoring behavior, read `docs/rules/README.md` and mark tests with
+  `@pytest.mark.rule(id=...)` for the section they check.
 - For Docker deployment, backup, or rollback, read `docs/docker.md`.
 - For authentication changes or cutover, read `docs/pocket-id.md` for individual accounts or
   `docs/gateway.md` for shared credentials and fallback.
