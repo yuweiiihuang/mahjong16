@@ -117,7 +117,9 @@ export class MahjongTableView {
   makeRoundWindDie() {
     const R = DIE_CUP.radius, cut = R * .62, rim = Math.sqrt(R * R - cut * cut);
     const side = rim * 1.32, start = Math.acos(cut / R), h = side / 2;
-    const shellMaterial = this.jade.clone();
+    const cupMaterial = this.jade.clone(); // a little more matte than the tile backs
+    cupMaterial.roughness = .6; cupMaterial.clearcoat = .06;
+    const shellMaterial = cupMaterial.clone();
     shellMaterial.side = THREE.DoubleSide; // the inside, not the felt, shows around the die
     const shell = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 32, 0, Math.PI * 2,
       start, Math.PI - start), shellMaterial);
@@ -125,7 +127,7 @@ export class MahjongTableView {
     const hole = new THREE.Path();
     hole.moveTo(-h, -h); hole.lineTo(h, -h); hole.lineTo(h, h); hole.lineTo(-h, h);
     hole.closePath(); top.holes.push(hole);
-    const cap = new THREE.Mesh(new THREE.ShapeGeometry(top, 48), this.jade);
+    const cap = new THREE.Mesh(new THREE.ShapeGeometry(top, 48), cupMaterial);
     cap.rotation.x = -Math.PI / 2; cap.position.y = cut;
     const size = side * .995;
     const die = new THREE.Mesh(new RoundedBoxGeometry(size, size, size, 3, size * .06), this.ivory);

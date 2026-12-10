@@ -650,7 +650,7 @@ function roundWindDie() {
   const faceMaterials = new Map([27, 28, 29, 30].map(id =>
     [id, new THREE.MeshBasicMaterial({map: new THREE.Texture({tile: id})})]));
   Object.assign(view, {
-    ivory: new THREE.MeshBasicMaterial(), jade: new THREE.MeshBasicMaterial(), faceMaterials,
+    ivory: new THREE.MeshBasicMaterial(), jade: new THREE.MeshPhysicalMaterial(), faceMaterials,
   });
   const cup = view.makeRoundWindDie();
   cup.updateMatrixWorld(true);
@@ -658,7 +658,14 @@ function roundWindDie() {
 }
 
 test('round-wind die shows the round wind tile face and hides without one', () => {
-  const {view, faceMaterials} = roundWindDie();
+  const {view, cup, faceMaterials} = roundWindDie();
+  for (const part of cup.children.slice(0, 2)) {
+    assert.notEqual(part.material, view.jade);
+    assert.equal(part.material.roughness, .6);
+    assert.equal(part.material.clearcoat, .06);
+  }
+  assert.notEqual(view.jade.roughness, .6);
+  assert.notEqual(view.jade.clearcoat, .06);
   ['E','S','W','N'].forEach((wind, i) => {
     view.updateRoundWindDie({quan_feng: wind});
     assert.equal(view.roundWindFace.visible, true);
