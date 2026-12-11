@@ -130,10 +130,7 @@ class ReactionMixin:
         kpid = self.pending_kakan["pid"]
         ktile = self.pending_kakan["tile"]
         me = self.players[kpid]
-        if me.drawn == ktile:
-            me.drawn = None
-        else:
-            me.hand.remove(ktile)
+        self._take_kakan_tile(kpid, ktile)
         for meld in (me.melds or []):
             if (meld.get("type") or "").upper() == "PONG" and (meld.get("tiles") or [None])[0] == ktile:
                 meld["type"] = "KAKAN"
@@ -245,6 +242,9 @@ class ReactionMixin:
         self.winner_is_dealer = (claimer == getattr(self, "dealer_pid", 0))
         if self.qiang_gang_mode:
             self.win_by_qiang_gang = True
+            if self.pending_kakan:
+                # The robbed tile goes to the winner, so the kong player no longer holds it.
+                self._take_kakan_tile(self.pending_kakan["pid"], tile)
         self.qiang_gang_mode = False
         self.pending_kakan = None
         self.phase = "DONE"
@@ -254,6 +254,14 @@ class ReactionMixin:
         info = {"resolved_claim": {"pid": claimer, "type": "HU", "tile": tile, "from_pid": discarder}}
         rewards = [0] * self.rules.n_players
         return self._obs(self.turn), rewards, True, info
+
+    def _take_kakan_tile(self, pid: int, tile: int) -> None:
+        """Remove the added-kong tile from the drawn slot first, else from the hand."""
+        me = self.players[pid]
+        if me.drawn == tile:
+            me.drawn = None
+        else:
+            me.hand.remove(tile)
 
     def _remove_claimed_discard(self, discarder: int, tile: int) -> None:
         rv = self.players[discarder].river

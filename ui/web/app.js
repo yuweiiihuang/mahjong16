@@ -463,7 +463,7 @@ function renderTing() {
   if (target.hidden) return;
   const header = document.createElement('summary'); header.className = 'ting-heading';
   const label = document.createElement('span'); label.textContent = '聽牌提示';
-  header.title = '數字是未見牌數，包含對手手牌及尾牌，不代表牌牆可摸張數。';
+  header.title = '數字是未見牌數，包含對手手牌及殘牌，不代表牌牆可摸張數。';
   header.append(label); target.append(header);
   const body = document.createElement('div'); body.className = 'ting-body';
   body.tabIndex = 0; body.setAttribute('role', 'region');

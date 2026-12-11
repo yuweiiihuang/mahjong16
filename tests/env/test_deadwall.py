@@ -12,17 +12,17 @@ def test_deadwall_fixed_flow():
         seed=1,
     )
     env.reset()
-    # 直接把牆縮到 16 張，模擬無人宣告 → 下一家摸不到就流局
+    # 將牌牆設成只剩 16 張殘牌
     env.wall = env.wall[:16]
     pid = env.turn
     t = env.players[pid].hand[0]
-    obs, _, _, _ = env.step({"type": "DISCARD", "tile": t, "from": "hand"})
+    env.step({"type": "DISCARD", "tile": t, "from": "hand"})
     # 三家 PASS
-    obs, _, _, _ = env.step({"type": "PASS"})
-    obs, _, _, _ = env.step({"type": "PASS"})
-    obs, rew, done, _ = env.step({"type": "PASS"})
-    assert done, "應因尾牌留置而流局"
-    assert sum(rew) == 0  # 樣板結算：流局全 0
+    env.step({"type": "PASS"})
+    env.step({"type": "PASS"})
+    _, rew, done, _ = env.step({"type": "PASS"})
+    assert done, "三家過牌後，下一家無牌可摸，應流局"
+    assert rew == [0, 0, 0, 0], "流局時四席都不增減點數"
 
 @pytest.mark.parametrize("mode,wall_len,can_gang", [
     ("fixed", 16, False), ("fixed", 17, True),
@@ -30,39 +30,34 @@ def test_deadwall_fixed_flow():
 ])
 def test_claimed_kong_needs_a_replacement_tile(mode, wall_len, can_gang):
     env = Mahjong16Env(
-        Ruleset(include_flowers=False, dead_wall_mode=mode, dead_wall_base=16,
-                allow_upstream_gang=True),
+        Ruleset(
+            include_flowers=False,
+            dead_wall_mode=mode,
+            dead_wall_base=16,
+            randomize_seating_and_dealer=False,
+        ),
         seed=2,
     )
     env.reset()
-    for player in env.players:
-        player.hand.clear()
-        player.melds.clear()
-        player.river.clear()
-        player.flowers.clear()
-        player.drawn = None
-
-    env.phase = "TURN"
-    env.turn = 0
-    env.last_discard = None
+    claimer = 2  # 0 號出牌，對家 2 號有三張同牌
 
     pool = TilePool(include_flowers=False)
     X = Tile.B1
     env.players[0].hand = pool.take([
-        X,
         Tile.W1, Tile.W2, Tile.W3, Tile.W4,
         Tile.D1, Tile.D2, Tile.D3,
-        Tile.B2, Tile.B3, Tile.B4, Tile.B5,
+        Tile.B2, Tile.B3, Tile.B4, Tile.B5, Tile.B9,
         Tile.E, Tile.S, Tile.W, Tile.N,
     ])
-    env.players[1].hand = pool.take([
+    env.players[0].drawn = pool.take([X])[0]
+    env.players[claimer].hand = pool.take([
         X, X, X,
         Tile.W5, Tile.W6, Tile.W7, Tile.W8,
         Tile.D4, Tile.D5, Tile.D6, Tile.D7, Tile.D8,
         Tile.B2, Tile.B3,
         Tile.E, Tile.S,
     ])
-    env.players[2].hand = pool.take([
+    env.players[1].hand = pool.take([
         Tile.W6, Tile.W7, Tile.W8, Tile.W9,
         Tile.D9, Tile.D1, Tile.D2, Tile.D3,
         Tile.B4, Tile.B5, Tile.B6, Tile.B7,
@@ -76,13 +71,13 @@ def test_claimed_kong_needs_a_replacement_tile(mode, wall_len, can_gang):
     ])
 
     env.wall = pool.remaining()[:wall_len]
-    env.step({"type": "DISCARD", "tile": int(X), "from": "hand"})
+    env.step({"type": "DISCARD", "tile": int(X), "from": "drawn"})
     gang = {"type": "GANG"}
-    assert (gang in env.legal_actions()) == can_gang
+    assert (gang in env.legal_actions(pid=claimer)) == can_gang
     if can_gang:
-        _, _, done, _ = env.step(gang)
+        _, _, done, _ = env.step(gang, pid=claimer)
         assert not done
-        assert env.players[1].drawn is not None
+        assert env.players[claimer].drawn is not None
 
 
 def test_flower_drawn_as_the_last_tile_is_kept_and_the_hand_is_drawn():

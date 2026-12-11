@@ -28,7 +28,7 @@ class MahjongEnvironment(TableSetupMixin, ReactionMixin, TurnLoopMixin):
         self._public_live: List[int] = [4] * N_TILES
         self.recorder = recorder
 
-    # ====== 尾牌留置（流局）判斷 ======
+    # ====== 殘牌與流局判斷 ======
     def _dead_wall_reserved(self) -> int:
         mode = getattr(self.rules, "dead_wall_mode", "fixed")
         base = getattr(self.rules, "dead_wall_base", 16)

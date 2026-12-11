@@ -19,7 +19,7 @@ from domain.scoring.lookup import load_scoring_assets
 DEFAULT_SCORING_JSON = (
     Path(__file__).resolve().parent.parent / "configs" / "scoring" / "profiles" / "taiwan_base.json"
 )
-DEFAULT_LOG_DIR = Path(__file__).resolve().parent.parent / "logs"
+DEFAULT_LOG_DIR = Path(__file__).resolve().parent.parent / "logs" / "tools" / "sim"
 
 
 def load_flag_sequence(scoring_path: Path, profile: str) -> tuple[list[str], Mapping[str, str]]:

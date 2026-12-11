@@ -60,11 +60,11 @@ class Ruleset:
     allow_immediate_kakan_after_pong: bool = False
     allow_same_tile_discard_after_chi: bool = False
 
-    # 尾牌留置（流局）設定
+    # 殘牌設定
     # - fixed: 固定留 N 張（預設 16）
     # - gang_plus_one: 以 base 為底，每有 1 次槓增加 1 張留置（俗稱「一槓一」）
     dead_wall_mode: str | None = None   # "fixed" | "gang_plus_one"
-    dead_wall_base: int | None = None   # 台灣常見：尾牌留 16 張
+    dead_wall_base: int | None = None   # 預設保留 16 張殘牌
 
     # ====== 新增：混合式台數計算設定 ======
     scoring_profile: str = "taiwan_base"

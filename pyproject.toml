@@ -23,3 +23,4 @@ packages = ["app", "bots", "domain", "ui"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["rule(id): the docs/rules section a test checks"]
