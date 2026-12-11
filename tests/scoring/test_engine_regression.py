@@ -255,3 +255,16 @@ def test_ting_tai_requires_a_declared_ting_even_on_self_draw(declared):
     _, breakdown = score_with_breakdown(ScoringContext.from_env(env, table))
 
     assert ("ting" in {item["key"] for item in breakdown[0]}) is declared
+
+
+@pytest.mark.parametrize("drop,extra", [(1, []), (0, [Tile.B9])])
+def test_scoring_rejects_a_winning_hand_with_the_wrong_tile_count(drop, extra):
+    env, table = _prepare_env()
+    env.winner = 0
+    env.win_source = "TSUMO"
+    pool = TilePool(include_flowers=False)
+    env.players[0].hand = pool.take(_ALL_CHOWS[drop:] + extra)
+    env.players[0].drawn = pool.take([Tile.B5])[0]
+
+    with pytest.raises(ValueError, match="concealed tiles"):
+        score_with_breakdown(ScoringContext.from_env(env, table))

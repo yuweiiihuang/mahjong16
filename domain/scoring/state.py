@@ -131,6 +131,12 @@ def build_state(ctx: ScoringContext) -> DerivedScoringState:
     if (not tsumo) and isinstance(ron_tile, int) and (required_len is not None):
         if len(concealed_for_patterns) == required_len - 1:
             concealed_for_patterns.append(ron_tile)
+    # A malformed hand would let pattern checks pass or fail by accident; flower wins need no shape.
+    if flower_win_type is None and len(concealed_for_patterns) != required_len:
+        raise ValueError(
+            f"winning hand has {len(concealed_for_patterns)} concealed tiles with "
+            f"{fixed_melds} melds; expected {required_len}"
+        )
 
     menqing = all((m.type not in ("CHI", "PONG", "GANG", "KAKAN")) for m in melds)
     fixed_melds_pungs = 0

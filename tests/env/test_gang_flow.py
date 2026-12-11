@@ -208,9 +208,9 @@ def test_scoring_flags_qiang_gang_and_gang_shang():
         int(Tile.W4), int(Tile.W5), int(Tile.W6),
         int(Tile.W7), int(Tile.W8), int(Tile.W9),
         int(Tile.D1), int(Tile.D2), int(Tile.D3),
-        int(Tile.E), int(Tile.E)
+        int(Tile.E),
     ]
-    env.players[pid].drawn = int(Tile.D4)
+    env.players[pid].drawn = int(Tile.E)
     rewards, bd = score_with_breakdown(ScoringContext.from_env(env, table))
     keys = [i.get("key") for i in bd[pid]]
     assert "gang_shang" in keys
