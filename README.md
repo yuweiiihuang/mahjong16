@@ -84,10 +84,12 @@ node --test tests/web/*.mjs
 
 ## 授權與問題回報
 
-專案目前尚未宣告原始碼授權。再散布或其他需要授權的用途，請先向維護者確認。
-第三方素材各有自己的授權。Three.js 和 SortableJS 的授權在 `ui/web/vendor/`。
+除另有標示外，程式與文件採 [MIT 授權](LICENSE)。
+Three.js、SortableJS、牌面字型、MeowCaTS 和維基教科書內容各有自己的授權，見
+[第三方授權聲明](THIRD_PARTY_NOTICES.md)。
 牌面從哪裡來、改過哪些地方，見 [SVG 來源](ui/web/assets/tiles/fonts/README.md)。
 外部場規的來源與署名見 [台數計算表](docs/台灣麻將台數計算表.md#外部玩法參考與署名)。
 
-請透過既有協作管道回報問題，附上程式版本、重現命令或步驟，以及預期和實際的結果。
+一般問題請開 GitHub issue，附上程式版本、重現命令或步驟，以及預期和實際的結果。
 如果是瀏覽器問題，也請附上裝置和版本。送出前請移除通行碼、Cookie 和私有牌譜。
+安全性問題請不要在 issue 寫出細節，先開一則 issue 請維護者聯絡你。
