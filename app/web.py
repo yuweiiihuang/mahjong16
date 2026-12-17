@@ -146,6 +146,9 @@ class WebTable:
         except RecordingError:
             self.recording_error = True
             raise
+        # A restored table may carry the previous hand's scoring until the new deal.
+        if isinstance(self.env.recorder, PersistentHandRecorder):
+            self.scoring = ScoringTable(**self.env.recorder.records[-1]['scoring'])
         self.advance(playback)
 
     def recovery_state(self) -> dict:
