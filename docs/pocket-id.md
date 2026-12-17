@@ -77,6 +77,20 @@ export MAHJONG_IMAGE=mahjong16:<version>
 export MAHJONG_POCKET_CONFIG=/absolute/path/to/pocket-private
 origin=https://<host>.<tailnet>.ts.net
 uv run --locked python deploy/pocket-id/configure.py --output "$MAHJONG_POCKET_CONFIG" --url "$origin" --table-port 18084 --identity-port 18085
+```
+
+這個 Compose project 使用自己的牌譜卷。要沿用其他部署的牌譜，在第一次啟動前把備份還原進
+這個 project 的空牌譜卷：`web` 啟動時就會建立資料庫，之後的還原會拒絕覆寫。命令說明見
+[備份與還原](docker.md#備份與還原)，這裡沿用同一組 `-p` 與所有 `-f`。全新部署略過這一步。
+
+```sh
+docker compose --env-file "$MAHJONG_POCKET_CONFIG/stage.env" -p mahjong16-pocket -f deploy/pocket-id/compose.yaml -f deploy/pocket-id/funnel.yaml run --rm --no-deps -v "/absolute/path/to/hands-backup.sqlite3:/backup/hands.sqlite3:ro" web python -m app.replay backup /var/lib/mahjong16/hands.sqlite3 --db /backup/hands.sqlite3
+docker compose --env-file "$MAHJONG_POCKET_CONFIG/stage.env" -p mahjong16-pocket -f deploy/pocket-id/compose.yaml -f deploy/pocket-id/funnel.yaml run --rm --no-deps web python -m app.replay list --db /var/lib/mahjong16/hands.sqlite3
+```
+
+確認牌局列表後啟動：
+
+```sh
 docker compose --env-file "$MAHJONG_POCKET_CONFIG/stage.env" -p mahjong16-pocket -f deploy/pocket-id/compose.yaml -f deploy/pocket-id/funnel.yaml up -d --no-build
 ```
 
@@ -91,9 +105,7 @@ tailscale funnel --bg --https=8443 http://127.0.0.1:18085
 在正式 HTTPS 網域為管理員建立 Passkey。WebAuthn 綁定網域，localhost 的 Passkey 不會移轉。
 既有部署應沿用私有設定與帳號資料卷，首次設定僅供新部署。
 
-這個 Compose project 使用自己的牌譜卷。要沿用其他部署的牌譜，先依
-[備份與還原](docker.md#備份與還原)把備份還原進這個 project。同一牌譜卷只能由一個 `web` 寫入，
-勿用 `down -v`。確認 Caddy 的本機入口後，再對外提供牌桌：
+同一牌譜卷只能由一個 `web` 寫入，勿用 `down -v`。確認 Caddy 的本機入口後，再對外提供牌桌：
 
 ```sh
 tailscale funnel --bg --https=443 http://127.0.0.1:18084

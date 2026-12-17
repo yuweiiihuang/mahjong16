@@ -37,6 +37,20 @@ export MAHJONG_GATEWAY_HOST=<host>.<tailnet>.ts.net
 export MAHJONG_GATEWAY_CONFIG=/absolute/path/to/gateway-private
 export MAHJONG_GATEWAY_PORT=8003
 uv run --locked python deploy/gateway/configure.py --output "$MAHJONG_GATEWAY_CONFIG" --url "https://$MAHJONG_GATEWAY_HOST" --user friend
+```
+
+這個 Compose project 使用自己的牌譜卷。要沿用其他部署的牌譜，在第一次啟動前把備份還原進
+這個 project 的空牌譜卷：`web` 啟動時就會建立資料庫，之後的還原會拒絕覆寫。命令說明見
+[備份與還原](docker.md#備份與還原)，這裡沿用同一組 `-p` 與所有 `-f`。全新部署略過這一步。
+
+```sh
+docker compose -p mahjong16-gateway -f deploy/gateway/compose.yaml -f deploy/gateway/funnel.yaml run --rm --no-deps -v "/absolute/path/to/hands-backup.sqlite3:/backup/hands.sqlite3:ro" web python -m app.replay backup /var/lib/mahjong16/hands.sqlite3 --db /backup/hands.sqlite3
+docker compose -p mahjong16-gateway -f deploy/gateway/compose.yaml -f deploy/gateway/funnel.yaml run --rm --no-deps web python -m app.replay list --db /var/lib/mahjong16/hands.sqlite3
+```
+
+確認牌局列表後啟動：
+
+```sh
 docker compose -p mahjong16-gateway -f deploy/gateway/compose.yaml -f deploy/gateway/funnel.yaml up -d --no-build
 ```
 
@@ -46,9 +60,7 @@ loopback 開放 HTTP，外部 TLS 由 Funnel 提供。帳號輸錯三次會短�
 以帳號計算。Authelia 重啟後現有 session 會失效。
 [Authelia 帳號封鎖](https://www.authelia.com/configuration/security/regulation/)
 
-這個 Compose project 使用自己的牌譜卷。要沿用其他部署的牌譜，先依
-[備份與還原](docker.md#備份與還原)把備份還原進這個 project。同一牌譜卷只能由一個 `web` 寫入，
-勿執行 `down -v`。確認本機 HTTP 入口後，再開放對外連線：
+同一牌譜卷只能由一個 `web` 寫入，勿執行 `down -v`。確認本機 HTTP 入口後，再開放對外連線：
 
 ```sh
 tailscale funnel --bg --https=443 http://127.0.0.1:8003
