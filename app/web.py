@@ -19,7 +19,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
 from app.web_ai import NativeSearches
-from app.training_export import player_observation
+from app.episode import observation as bot_observation
 from app.web_rooms import RoomRegistry, WebRoom, legal_match, player_name
 from app.hand_store import HandStore, PersistentHandRecorder, RecordingError, _now
 from app.ai_history import public_ai_failure
@@ -288,7 +288,7 @@ class WebTable:
     def choose_bot(self, pid: int) -> dict | None:
         """Poll a versioned search; only this table's caller can commit its result."""
         if self.ai_levels[pid] == 'standard' or self.ai_failures[pid]:
-            return self.bot.choose(self.env._obs(pid))
+            return self.bot.choose(bot_observation(self.env, pid))
         key = (self.table_id, self.round, self.decision_version, pid)
         if self.ai_pending is not None:
             pending_key, _, search = self.ai_pending
@@ -307,18 +307,16 @@ class WebTable:
                 except Exception as error:
                     logging.exception('Native seat decision failed')
                     self.fail_ai(pid, type(error).__name__)
-                    return self.bot.choose(self.env._obs(pid))
+                    return self.bot.choose(bot_observation(self.env, pid))
         if self.ai_service is None:
             self.fail_ai(pid, 'unavailable')
         else:
-            observation = player_observation(self.env, pid)
-            observation['melds_all'] = [player['melds'] for player in observation['players']]
-            search = self.ai_service.submit(observation, self.env.rules)
+            search = self.ai_service.submit(bot_observation(self.env, pid), self.env.rules)
             if search is not None:
                 self.ai_pending = (key, pid, search)
                 return None
             self.fail_ai(pid, 'capacity')
-        return self.bot.choose(self.env._obs(pid))
+        return self.bot.choose(bot_observation(self.env, pid))
 
     def fail_ai(self, pid: int, reason: str) -> None:
         """Keep a seat on Greedy for this hand; retain private diagnostics in records."""
