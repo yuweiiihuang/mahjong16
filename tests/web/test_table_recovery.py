@@ -155,3 +155,89 @@ def test_snapshot_uses_current_hand_jang_and_replay_player_control(tmp_path):
         assert replay_frames(recorded, player_id)[0]['state']['jang_count'] is None
     finally:
         store.close()
+
+
+@pytest.mark.parametrize('case', ['settled', 'unfinished', 'restart'])
+def test_expired_room_cannot_resume_after_restart(tmp_path, monkeypatch, case):
+    import threading
+
+    from app.web_records import can_resume, replay_frames, session_summary
+    from app.web_rooms import RoomRegistry
+
+    path = tmp_path / 'hands.sqlite3'
+    store = HandStore(path)
+    registry = RoomRegistry()
+    try:
+        def make_table(**kwargs):
+            return WebTable(7, record_store=store, defer_recording=True, **kwargs)
+
+        room = registry.create('host', make_table, player_id='player')
+        with room.changed:
+            room.start('host')
+            if case != 'unfinished':
+                while not room.table.env.done:
+                    pid = room.table.actor()
+                    action = room.table.bot.choose(room.table.env._obs(pid))
+                    room.apply(action, pid=pid, source='bot')
+        saved, = store.player_records('player')
+        assert can_resume(saved, store, 'player')
+        if case != 'restart':
+            stop = threading.Event()
+            ticks = iter([False, True])
+            monkeypatch.setattr(stop, 'wait', lambda _: next(ticks))
+            monkeypatch.setattr('app.web_rooms.time.monotonic', lambda: room.last_active + 3601)
+            registry.run(stop)
+            assert room.code not in registry.rooms
+    finally:
+        store.close()
+
+    store = HandStore(path)
+    try:
+        record, = store.player_records('player')
+        head, = store.session_hands('player', heads=True)
+        summary = session_summary(head)
+        assert head['current_participant']
+        assert can_resume(record, store, 'player') == (case == 'restart')
+        assert summary['resumable'] == (case == 'restart')
+
+        def restore(doc):
+            return WebTable.restore(doc, store)
+
+        restarted = RoomRegistry()
+        if case == 'restart':
+            recovered = restarted.recover('host', 'player', saved, restore, store=store)
+            assert recovered.table.totals == room.table.totals
+        else:
+            assert record['interruption_reason'] == 'room_expired'
+            with pytest.raises(ValueError, match='重新開啟紀錄'):
+                restarted.recover('host', 'player', saved, restore, store=store)
+
+        if case == 'unfinished':
+            assert record['storage_status'] == 'interrupted'
+            assert summary['completed_hands'] == 0
+        else:
+            assert record['storage_status'] == 'completed'
+            assert summary['completed_hands'] == 1
+            assert summary['totals'] == room.table.totals
+            assert record['settlement'] == saved['settlement']
+            final = replay_frames(record, 'player')[-1]['state']
+            assert final['settlement']['payments'] == saved['settlement']['payments']
+    finally:
+        store.close()
+
+
+def test_expired_room_policy_does_not_interrupt_completed_practice(tmp_path):
+    from app.web_records import can_resume
+
+    store = HandStore(tmp_path / 'hands.sqlite3')
+    try:
+        table = WebTable(7, record_store=store, player_id='player')
+        while not table.env.done:
+            table.act(table.bot.choose(table.env._obs(0)))
+        table.interrupt_recording('session_expired')
+        record = document(store, table)
+        assert record['storage_status'] == 'completed'
+        assert record['interruption_reason'] is None
+        assert can_resume(record, store, 'player')
+    finally:
+        store.close()
