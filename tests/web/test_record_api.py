@@ -302,3 +302,70 @@ def test_multiplayer_resume_reloads_prefix_committed_after_initial_read(tmp_path
             pid = restored.table.actor()
             restored.table.apply(restored.table.bot.choose(restored.table.env._obs(pid)), pid=pid)
         assert read(player_id, hand_id=hand_id)[0]['steps'][0]['action'] == original
+
+
+def test_recover_members_keeps_other_sessions_and_expires_them(tmp_path, monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr('app.web_rooms.time.monotonic', lambda: clock[0])
+    with server(tmp_path / 'hands.sqlite3') as (address, handler, store):
+        host, guest, outsider = [call(address, '/api/state')[2].split(';')[0] for _ in range(3)]
+        _, state, _ = call(address, '/api/rooms', host, {'name': '同名'})
+        code = state['room']['code']
+        join = {'code': code, 'name': '同名'}
+        assert call(address, '/api/room/join', guest, join)[0] == 200
+        assert call(address, '/api/room/start', host, {})[0] == 200
+        registry = handler.rooms
+        old = registry.rooms[code]
+        with old.changed:
+            old.ready_at = 0
+            action = next(a for a in old.table.env.legal_actions(0) if a['type'] == 'DISCARD')
+            old.act(old.owner, old.version, 'before-failure', action)
+            saved = private_state(old.table.env)
+            old.table.recording_error = True
+        hand_id = store.latest_hand_id(old.table.table_id)
+        body = {'hand_id': hand_id}
+        clock[0] += 91
+        assert call(address, '/api/resume', outsider, body)[0] == 400
+        assert registry.rooms[code] is old
+        # A stale registration without a seat must not survive replacement.
+        with registry.lock:
+            registry.memberships['stale'] = code
+        status, resumed, _ = call(address, '/api/resume', guest, body)
+        assert status == 200 and not resumed['room']['host']
+        assert resumed['hand'] == old.table.env.players[1].hand
+        status, state, _ = call(address, '/api/room/state', host)
+        assert status == 200 and state['room']['host']
+        assert state['hand'] == old.table.env.players[0].hand
+        assert all('hand' not in player for player in state['players'])
+        assert resumed['room']['members'][3]['bot_controlled']
+        assert not resumed['room']['members'][0]['bot_controlled']
+        restored = registry.rooms[code]
+        assert restored.record_ids == old.record_ids
+        assert 'stale' not in registry.memberships
+        retry = {'request_id': 'before-failure', 'version': -1, 'action': action}
+        assert call(address, '/api/room/action', host, retry)[0] == 200
+        assert private_state(restored.table.env) == saved
+
+        clock[0] += 3601
+        stop = threading.Event()
+        ticks = iter([False, True])
+        monkeypatch.setattr(stop, 'wait', lambda _: next(ticks))
+        registry.run(stop)
+        assert code not in registry.rooms
+        for cookie in (host, guest):
+            assert call(address, '/api/rooms', cookie, {})[0] == 200
+
+
+def test_recover_members_does_not_publish_on_failed_join(tmp_path):
+    with server(tmp_path / 'hands.sqlite3') as (address, handler, store):
+        cookie = call(address, '/api/state')[2].split(';')[0]
+        _, state, _ = call(address, '/api/rooms', cookie, {})
+        assert call(address, '/api/room/start', cookie, {})[0] == 200
+        registry = handler.rooms
+        old = registry.rooms[state['room']['code']]
+        with old.changed:
+            old.table.recording_error = True
+        body = {'hand_id': store.latest_hand_id(old.table.table_id)}
+        with patch('app.web_rooms.WebRoom.join', side_effect=ValueError('failed join')):
+            assert call(address, '/api/resume', cookie, body)[0] == 400
+        assert registry.get(old.owner) is old
