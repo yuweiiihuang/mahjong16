@@ -6,7 +6,7 @@ x-logging: &bounded-logging
     max-file: "3"
 services:
   permissions:
-    image: ${MAHJONG_IMAGE:-mahjong16:7c16004}
+    image: ${MAHJONG_IMAGE:?Set the game image}
     user: "0:0"
     command: ["python", "-c", "import os; [os.chown(p, 10001, 10001) for p in ['/gateway-data', '/gateway-config', '/auth-data']]"]
     network_mode: none
@@ -70,7 +70,7 @@ services:
     networks: [auth]
   web:
     logging: *bounded-logging
-    image: ${MAHJONG_IMAGE:-mahjong16:7c16004}
+    image: ${MAHJONG_IMAGE}
     secrets: [access_password]
     volumes:
       - stage-records:/var/lib/mahjong16
