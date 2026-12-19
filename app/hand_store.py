@@ -273,6 +273,11 @@ class HandStore:
             self.connection.execute(
                 "UPDATE hands SET status='interrupted', reason=?, updated_at=? "
                 "WHERE hand_id=? AND status='active'", (reason, _now(), hand_id))
+            if reason == 'room_expired':
+                # Settled hands remain replayable, but the room cannot be resumed.
+                self.connection.execute(
+                    "UPDATE hands SET reason=?, updated_at=? "
+                    "WHERE hand_id=? AND status='completed'", (reason, _now(), hand_id))
 
     def backup(self, target: Path) -> None:
         """Make a consistent backup, never overwriting an existing destination."""

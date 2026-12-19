@@ -13,7 +13,9 @@ from app.hand_store import HandStore, stored_hand
 from app.web import WebTable
 from app.web_ai import NativeSearches, Search
 from app.web_rooms import RoomRegistry, WebRoom
+from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import private_state, replay_hand
+from domain.rules.ruleset import Ruleset
 from tests.web.test_record_api import call, server
 
 
@@ -193,6 +195,46 @@ def test_stale_result_never_executes_after_control_or_decision_changes(monkeypat
             assert private_state(table.env) == before
             assert room.snapshot('host' if change == 'reconnect' else 'replacement')[
                 'legal_actions']
+
+
+@pytest.mark.parametrize('mode', ['standard', 'unavailable', 'search_error', 'degraded'])
+def test_web_greedy_visibility(monkeypatch, mode):
+    def decide(hidden_tile):
+        service = Decisions() if mode == 'search_error' else None
+        table = WebTable(7, ai_service=service)
+        env = table.env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=False), seed=1710)
+        env.reset()
+        table.apply({'type': 'ANGANG', 'tile': 19})
+        # Hold the visible position fixed while varying another seat's concealed kong.
+        env.players[1].melds = [{'type': 'ANGANG', 'tiles': [hidden_tile] * 4, 'from_pid': None}]
+        env._public_live[hidden_tile] = 0
+        if mode != 'standard':
+            table.ai_levels[0] = 'advanced'
+        if mode == 'degraded':
+            table.fail_ai(0, 'capacity')
+
+        observed = []
+        choose = table.bot.choose
+
+        def capture(obs):
+            observed.append(deepcopy(obs))
+            return choose(obs)
+
+        monkeypatch.setattr(table.bot, 'choose', capture)
+        if service:
+            assert table.choose_bot(0) is None
+            service.jobs[0][1].future.set_exception(RuntimeError('search failed'))
+        action = table.choose_bot(0)
+        assert action in env.legal_actions(0)
+        obs, = observed
+        assert 'live_public' not in obs
+        assert obs['melds'][0]['tiles'] == [19] * 4
+        assert obs['melds_all'][0][0]['tiles'] == [19] * 4
+        assert obs['melds_all'][1][0]['tiles'] == [None] * 4
+        assert obs['players'][1]['melds'][0]['tiles'] == [None] * 4
+        return obs, action
+
+    assert decide(3) == decide(4)
 
 
 def test_pending_search_does_not_block_another_room_and_uses_only_visible_snapshot(monkeypatch):

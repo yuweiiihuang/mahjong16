@@ -413,23 +413,42 @@ class RoomRegistry:
                     raise ValueError('請先離開目前房間。')
                 if room is not None and room.table.table_id != document['metadata']['table_id']:
                     raise ValueError('房號已使用，無法恢復這個牌桌。')
+                previous = room
                 if room is None or room.table.recording_error:
                     if len(self.rooms) >= 100:
                         raise ValueError('目前房間已滿，請稍後再試。')
                     if player_id not in saved['seats']:
                         raise ValueError('這個座位已經讓出，無法續局。')
-                    if room is not None:
-                        room.table.cancel_ai()
+                    players = [player for player in saved['seats'] if player]
+                    if len(set(players)) != len(players):
+                        raise ValueError('牌桌座位重複，無法恢復。')
+                    # Match live sessions by durable ID, never by display name or seat index.
+                    members = {}
+                    if previous is not None:
+                        for member in previous.seats:
+                            if (not member or member.startswith('reserved:') or member == sid
+                                    or self.memberships.get(member) != code):
+                                continue
+                            player = previous.record_ids.get(member)
+                            if player in players and player != player_id:
+                                if player in members:
+                                    raise ValueError('牌桌座位重複，無法恢復。')
+                                members[player] = member
+
+                    def seat_for(player: str) -> str:
+                        return members.get(player, 'reserved:' + player)
+
                     table = restore(document)
-                    owner = 'reserved:' + (saved['owner'] or player_id)
+                    owner = seat_for(saved['owner'] or player_id)
                     room = WebRoom(saved['code'], owner, table)
-                    room.seats = ['reserved:' + player if player else None
-                                  for player in saved['seats']]
+                    room.seats = [seat_for(player) if player else None for player in saved['seats']]
                     room.names = {member: saved['names'][pid]
                                   for pid, member in enumerate(room.seats) if member}
                     room.record_ids = {member: saved['seats'][pid]
                                        for pid, member in enumerate(room.seats) if member}
-                    room.seen = {member: time.monotonic() for member in room.names}
+                    seen = previous.seen if previous is not None else {}
+                    room.seen = {member: seen.get(member, room.last_active)
+                                 for member in room.names}
                     room.started = True
                     room.version = saved['version'] + 1
                     room.requests = {
@@ -438,9 +457,16 @@ class RoomRegistry:
                         (decision['player_id'], decision['request_id']): room.version
                         for decision in document['metadata']['decisions']
                         if decision.get('request_id') and decision.get('player_id')})
-                    self.rooms[room.code] = room
                 with room.changed:
                     room.join(sid, player_id=player_id)
+                if previous is not room:
+                    # Publish only after the requester has reclaimed their reserved seat.
+                    if previous is not None:
+                        previous.table.cancel_ai()
+                    for member, assigned in list(self.memberships.items()):
+                        if assigned == code and member not in room.seats:
+                            del self.memberships[member]
+                    self.rooms[code] = room
                 self.memberships[sid] = room.code
                 return room
 
