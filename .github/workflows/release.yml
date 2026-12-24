@@ -94,7 +94,11 @@ jobs:
             docker compose "${files[@]}" down -v
           done
       - name: Sign in through Pocket ID
-        run: MAHJONG_IMAGE="mahjong16:standard-$ARCH" python3 tests/web/pocket_id_smoke.py
+        run: |
+          # The test never pulls, so fetch the pinned third-party images first.
+          awk '$1 == "image:" && $2 ~ /@sha256:/ { print $2 }' deploy/pocket-id/compose.yaml |
+            xargs -n 1 docker pull --quiet
+          MAHJONG_IMAGE="mahjong16:standard-$ARCH" python3 tests/web/pocket_id_smoke.py
       - name: Save the checked images
         if: github.event_name == 'push'
         run: docker save "mahjong16:standard-$ARCH" "mahjong16:advanced-$ARCH" | gzip > "images-$ARCH.tar.gz"
