@@ -29,6 +29,7 @@
 
 ## 映像內容
 
-每版有標準版 `v0.2.0` 和含 [MeowCaTS](meowcats.md) 的 `v0.2.0-advanced`，都支援 amd64 與 arm64。
+每版發布一個標準映像，例如 `v0.2.0`，支援 amd64 與 arm64，電腦對手是內建 AI。
+[MeowCaTS](meowcats.md) 不放進發布的映像，需要的人自行建置。
 流程用 [`check_image.py`](../scripts/check_image.py) 核對 `/app` 的程式檔和 Git 追蹤的內容完全相同，
 也確認映像沒有牌譜、通行碼或環境設定檔。帳號、金鑰、網址與牌譜都留在主機上，啟動時才掛載。

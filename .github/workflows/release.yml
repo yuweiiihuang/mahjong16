@@ -1,6 +1,7 @@
 name: release
 
-# Pushing a tag such as v0.2.0 publishes; pull requests only build and check the images.
+# Pushing a tag such as v0.2.0 publishes; pull requests only build and check the image.
+# MeowCaTS stays out of published images; tests.yml still builds and tests that target.
 on:
   push:
     tags: ["v*"]
@@ -69,30 +70,22 @@ jobs:
       - name: Build
         run: |
           version=$(python3 scripts/release_notes.py --version)
-          for target in standard advanced; do
-            docker build --target "$target" --tag "mahjong16:$target-$ARCH" \
-              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
-              --label "org.opencontainers.image.version=$version" .
-          done
-      - name: Check that the images hold only files from this repository
-        run: |
-          python3 scripts/check_image.py "mahjong16:standard-$ARCH"
-          python3 scripts/check_image.py "mahjong16:advanced-$ARCH" --advanced
-      - name: Start each image with a shared passcode and play one action
+          docker build --target standard --tag "mahjong16:$ARCH" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.version=$version" .
+      - name: Check that the image holds only files from this repository
+        run: python3 scripts/check_image.py "mahjong16:$ARCH"
+      - name: Start the image with a shared passcode and play one action
         run: |
           export MAHJONG_PASSWORD_FILE="$RUNNER_TEMP/passcode"
           openssl rand -hex 16 > "$MAHJONG_PASSWORD_FILE"
           chmod 644 "$MAHJONG_PASSWORD_FILE"
-          for target in standard advanced; do
-            export MAHJONG_IMAGE="mahjong16:$target-$ARCH"
-            files=(-f compose.yaml)
-            if [ "$target" = advanced ]; then files+=(-f deploy/meowcats/compose.yaml); fi
-            docker compose "${files[@]}" up -d --no-build --pull never --wait web
-            python3 tests/web/container_smoke.py --url http://127.0.0.1:8000 \
-              --password-file "$MAHJONG_PASSWORD_FILE"
-            docker compose "${files[@]}" down -v
-          done
+          export MAHJONG_IMAGE="mahjong16:$ARCH"
+          docker compose up -d --no-build --pull never --wait web
+          python3 tests/web/container_smoke.py --url http://127.0.0.1:8000 \
+            --password-file "$MAHJONG_PASSWORD_FILE"
+          docker compose down -v
       - name: Sign in through Pocket ID
         run: |
           # The test never pulls, so fetch the pinned third-party images first.
@@ -102,16 +95,16 @@ jobs:
           # DAC_OVERRIDE lets it use the Docker socket and delete root-owned backup copies.
           sudo setpriv --reuid 10001 --regid 10001 --clear-groups \
             --inh-caps +dac_override --ambient-caps +dac_override \
-            env HOME=/tmp MAHJONG_IMAGE="mahjong16:standard-$ARCH" \
+            env HOME=/tmp MAHJONG_IMAGE="mahjong16:$ARCH" \
             python3 tests/web/pocket_id_smoke.py
-      - name: Save the checked images
+      - name: Save the checked image
         if: github.event_name == 'push'
-        run: docker save "mahjong16:standard-$ARCH" "mahjong16:advanced-$ARCH" | gzip > "images-$ARCH.tar.gz"
+        run: docker save "mahjong16:$ARCH" | gzip > "image-$ARCH.tar.gz"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push'
         with:
-          name: images-${{ matrix.arch }}
-          path: images-${{ matrix.arch }}.tar.gz
+          name: image-${{ matrix.arch }}
+          path: image-${{ matrix.arch }}.tar.gz
           retention-days: 1
 
   publish:
@@ -142,22 +135,13 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           for arch in amd64 arm64; do
-            docker load --input "images-$arch.tar.gz"
-            for target in standard advanced; do
-              docker tag "mahjong16:$target-$arch" "$IMAGE:$TAG-$target-$arch"
-              docker push "$IMAGE:$TAG-$target-$arch"
-            done
+            docker load --input "image-$arch.tar.gz"
+            docker tag "mahjong16:$arch" "$IMAGE:$TAG-$arch"
+            docker push "$IMAGE:$TAG-$arch"
           done
-          # Self-hosters use these two names; Docker picks the matching architecture.
-          docker buildx imagetools create --tag "$IMAGE:$TAG" \
-            "$IMAGE:$TAG-standard-amd64" "$IMAGE:$TAG-standard-arm64"
-          docker buildx imagetools create --tag "$IMAGE:$TAG-advanced" \
-            "$IMAGE:$TAG-advanced-amd64" "$IMAGE:$TAG-advanced-arm64"
+          # Self-hosters use this name; Docker picks the matching architecture.
+          docker buildx imagetools create --tag "$IMAGE:$TAG" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
       - name: Create the GitHub release
         run: |
-          {
-            printf '\n## 映像\n\n'
-            printf -- '- 標準版：`%s`\n' "$IMAGE:$TAG"
-            printf -- '- 含進階電腦對手：`%s`\n' "$IMAGE:$TAG-advanced"
-          } >> notes.md
+          printf '\n映像：`%s`\n' "$IMAGE:$TAG" >> notes.md
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md

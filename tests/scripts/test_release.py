@@ -66,18 +66,15 @@ def filesystem(files):
 
 APP = {"app/app/web.py": b"table", "app/.venv/lib/rich.py": b"dependency", "etc/passwd": b"base"}
 TRACKED = {"app/web.py": blob_id(b"table")}
-MEOWCATS = {f"opt/meowcats/{name}": b"" for name in
-            ("bridge", "LICENSE", "source.tar.gz", "entrypoint.sh", "runtime/config.ini")}
 
 
 def test_image_with_only_tracked_files_passes():
     assert problems(filesystem(APP), TRACKED) == []
-    assert problems(filesystem(APP | MEOWCATS), TRACKED, advanced=True) == []
 
 
 @pytest.mark.parametrize("path", [
     "app/app/notes.txt", "app/data/hands.sqlite3", "var/lib/mahjong16/hands.sqlite3",
-    "run/secrets/access_password", "app/.venv/stage.env", "srv/.env", "opt/private/key.txt",
+    "run/secrets/access_password", "app/.venv/stage.env", "srv/.env", "opt/meowcats/bridge",
 ])
 def test_untracked_or_private_file_is_reported(path):
     found = problems(filesystem(APP | {path: b"private"}), TRACKED)
@@ -87,9 +84,3 @@ def test_untracked_or_private_file_is_reported(path):
 def test_modified_tracked_file_is_reported():
     assert problems(filesystem(APP | {"app/app/web.py": b"changed"}), TRACKED) == [
         "not the tracked file: /app/app/web.py"]
-
-
-def test_advanced_image_must_ship_license_and_source():
-    del (files := APP | MEOWCATS)["opt/meowcats/source.tar.gz"]
-    assert "MeowCaTS" in problems(filesystem(files), TRACKED, advanced=True)[0]
-    assert "MeowCaTS" in problems(filesystem(APP | MEOWCATS), TRACKED)[0]
