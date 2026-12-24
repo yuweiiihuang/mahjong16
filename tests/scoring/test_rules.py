@@ -335,6 +335,26 @@ def test_apply_flowers_rules_counts_regular_flowers(monkeypatch):
     assert _points(breakdown, "ba_xian") == SCORING_VALUES["ba_xian"]
 
 
+@pytest.mark.parametrize(
+    ("wind", "own_flowers"),
+    [("E", {"F1", "F5"}), ("S", {"F2", "F6"}), ("W", {"F3", "F8"}), ("N", {"F4", "F7"})],
+    ids=["east-spring-plum", "south-summer-orchid", "west-autumn-chrysanthemum",
+         "north-winter-bamboo"],
+)
+def test_zheng_hua_counts_only_the_flowers_of_the_winners_wind(wind, own_flowers):
+    counted = set()
+    for flower in (f"F{i}" for i in range(1, 9)):
+        ctx = _make_context(rules=Ruleset(enable_wind_flower_scoring=True))
+        ctx.seat_winds = [wind] * 4
+        state = _state(ctx, hand=_hand_state(), win=_win_state(), flowers=[_tid(flower)])
+        acc = _acc(ctx)
+        apply_flowers_rules(ctx, state, acc)
+        if _points(acc.to_breakdown().get(ctx.winner, []), "zheng_hua"):
+            counted.add(flower)
+
+    assert counted == own_flowers
+
+
 def test_apply_flowers_rules_requires_flower_win_for_qi_qiang_yi():
     flowers = [_tid(f"F{i}") for i in range(1, 8)]
 
