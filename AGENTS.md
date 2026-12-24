@@ -27,6 +27,7 @@
 - For rule or scoring behavior, read `docs/rules/README.md` and mark tests with
   `@pytest.mark.rule(id=...)` for the section they check.
 - For Docker deployment, backup, or version upgrades, read `docs/docker.md`.
+- Before changing the version, `CHANGELOG.md`, or publishing, read `docs/release.md`.
 - For authentication changes, read `docs/pocket-id.md` for individual accounts or
   `docs/gateway.md` for shared credentials and fallback.
 - For room lifecycle or multiplayer changes, read `docs/multiplayer.md`; for recording, replay, or training exports, read `docs/hand-recording.md`.
