@@ -13,6 +13,7 @@ on:
       - Dockerfile
       - compose.yaml
       - deploy/**
+      - engine/**
       - pyproject.toml
       - scripts/check_image.py
       - scripts/release_notes.py

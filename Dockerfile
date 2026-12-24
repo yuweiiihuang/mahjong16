@@ -1,8 +1,16 @@
 FROM ghcr.io/astral-sh/uv:0.9.5 AS uv
+FROM rust:1.96-slim-bookworm AS rust
 FROM python:3.13-slim-bookworm AS build
 COPY --from=uv /uv /usr/local/bin/uv
+# The Rust toolchain stays in this stage; later stages copy only the installed packages.
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=rust /usr/local/cargo /usr/local/cargo
+COPY --from=rust /usr/local/rustup /usr/local/rustup
+ENV RUSTUP_HOME=/usr/local/rustup CARGO_HOME=/usr/local/cargo PATH="/usr/local/cargo/bin:$PATH"
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
+COPY engine/ engine/
 ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy
 RUN uv sync --locked --no-dev --no-install-project
 

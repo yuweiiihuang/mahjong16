@@ -186,7 +186,6 @@ class ReactionMixin:
         self.players[claimer].hand.remove(use[1])
         self.players[claimer].melds.append({"type": "CHI", "tiles": [use[0], use[1], tile], "from_pid": discarder})
         self._public_live_consume([use[0], use[1]])
-        self.total_open_melds += 1
         self.players[claimer].drawn = None
         if not self.rules.allow_same_tile_discard_after_chi:
             self.players[claimer].chi_discard_lock = tile
@@ -202,7 +201,6 @@ class ReactionMixin:
             self.players[claimer].hand.remove(tile)
         self.players[claimer].melds.append({"type": "PONG", "tiles": [tile, tile, tile], "from_pid": discarder})
         self._public_live_decrement(tile, amount=2)
-        self.total_open_melds += 1
         self.players[claimer].drawn = None
         if not self.rules.allow_immediate_kakan_after_pong:
             self.players[claimer].pong_waiting_draw = True
@@ -218,7 +216,6 @@ class ReactionMixin:
             self.players[claimer].hand.remove(tile)
         self.players[claimer].melds.append({"type": "GANG", "tiles": [tile, tile, tile, tile], "from_pid": discarder})
         self._public_live_decrement(tile, amount=3)
-        self.total_open_melds += 1
         self.n_gang += 1
         self.players[claimer].drawn = None
         self.turn = claimer

@@ -1,6 +1,6 @@
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
 from ..rules.ruleset import Ruleset
 
@@ -64,7 +64,8 @@ class PlayerView:
     river: List[int]
     declared_ting: bool
     ting_declared_at: Optional[int] = None
-    ting_declared_open_melds: Optional[int] = None
+    ting_declared_calls: Optional[int] = None
+    ting_from_deal: bool = False
 
 
 @dataclass
@@ -77,13 +78,11 @@ class ScoringContext:
       winner: Index of winner (or None when no winner).
       win_source: 'TSUMO' | 'RON' | None.
       win_tile: Id of the winning tile if known.
-      last_discard: Original last discard dict (for ron inference).
       turn_at_win: Active player id when win occurred (discarder for RON).
       wall_len: Remaining wall size.
       n_gang: Number of ganged melds on table (affects reserved tail in gang_plus_one).
       table: ScoringTable for this profile.
-      winner_is_dealer: Optional flag for dealer bonus.
-      win_by_gang_draw: Optional flag for '槓上' types.
+      win_by_gang_draw: The winning tile replaced a kong or a flower.
     """
 
     rules: Ruleset
@@ -91,16 +90,13 @@ class ScoringContext:
     winner: Optional[int]
     win_source: Optional[str]
     win_tile: Optional[int]
-    last_discard: Optional[Dict[str, Any]]
     turn_at_win: Optional[int]
     wall_len: int
     n_gang: int
     table: ScoringTable
-    winner_is_dealer: bool = False
     win_by_gang_draw: bool = False
     win_by_qiang_gang: bool = False
     discard_count: int = 0
-    open_meld_count: int = 0
     # 新增：圈風、本手門風、莊家資訊（供風牌/莊家台計算）
     quan_feng: str | None = None         # 'E' | 'S' | 'W' | 'N'
     # 本手門風（開門位為東），用於門風刻與正花，非座位風位；索引為 pid，值 E/S/W/N
@@ -145,7 +141,8 @@ class ScoringContext:
                     river=list(get("river") or []),
                     declared_ting=bool(get("declared_ting", False)),
                     ting_declared_at=get("ting_declared_at"),
-                    ting_declared_open_melds=get("ting_declared_open_melds"),
+                    ting_declared_calls=get("ting_declared_calls"),
+                    ting_from_deal=bool(get("ting_from_deal", False)),
                 )
             )
         return ScoringContext(
@@ -154,12 +151,10 @@ class ScoringContext:
             winner=getattr(env, "winner", None),
             win_source=getattr(env, "win_source", None),
             win_tile=getattr(env, "win_tile", None),
-            last_discard=getattr(env, "last_discard", None),
             turn_at_win=getattr(env, "turn_at_win", None),
             wall_len=len(getattr(env, "wall", []) or []),
             n_gang=getattr(env, "n_gang", 0),
             table=table,
-            winner_is_dealer=bool(getattr(env, "winner_is_dealer", False)),
             win_by_gang_draw=bool(getattr(env, "win_by_gang_draw", False)),
             win_by_qiang_gang=bool(getattr(env, "win_by_qiang_gang", False)),
             quan_feng=getattr(env, "quan_feng", None),
@@ -167,6 +162,5 @@ class ScoringContext:
             dealer_pid=getattr(env, "dealer_pid", None),
             dealer_streak=int(getattr(env, "dealer_streak", 0) or 0),
             discard_count=int(getattr(env, "discard_count", 0) or 0),
-            open_meld_count=int(getattr(env, "total_open_melds", 0) or 0),
             flower_win_type=getattr(env, "flower_win_type", None),
         )
