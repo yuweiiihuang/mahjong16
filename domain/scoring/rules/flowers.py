@@ -12,8 +12,8 @@ from .base import add_dealer_tai
 ZHENG_FLOWER_MAP = {
     "E": {1, 5},
     "S": {2, 6},
-    "W": {3, 7},
-    "N": {4, 8},
+    "W": {3, 8},
+    "N": {4, 7},
 }
 
 
