@@ -758,6 +758,8 @@ class WebHandler(SimpleHTTPRequestHandler):
         if status != 200:
             self.access_form(status)
             return
+        # Only a form login ends the run: a script that sends the header with every request
+        # would otherwise keep clearing the count for someone else who is guessing.
         with self.access_lock:
             type(self).access_failures = 0
         expires = str(int(time.time()) + 86400)
