@@ -1,14 +1,15 @@
 # 用 Docker Compose 自架 mahjong16
 
 先準備 Docker Engine 和 Docker Compose。使用 Docker Desktop 的話，切到 Linux 容器模式。
-Compose 會用專案的 Dockerfile 建置映像，牌譜則存在資料卷裡。
+可以下載已發布的映像，也可以自己建置。牌譜存在資料卷裡。
 
-## 建置與啟動
+## 安裝與啟動
 
-下載原始碼。要部署特定版本的話，進入專案目錄後切到對應的提交。
+到[發布頁](https://github.com/yuweiiihuang/mahjong16/releases)選一個版本，下載同版本的設定檔。
+以下以 `v0.2.0` 為例。
 
 ```sh
-git clone https://github.com/yuweiiihuang/mahjong16.git
+git clone --branch v0.2.0 https://github.com/yuweiiihuang/mahjong16.git
 cd mahjong16
 ```
 
@@ -18,18 +19,19 @@ cd mahjong16
 ```dotenv
 MAHJONG_PASSWORD_FILE="/absolute/path/to/access-password.txt"
 MAHJONG_PORT=8000
-MAHJONG_IMAGE=mahjong16:local
+MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.2.0
 ```
 
-`MAHJONG_PORT` 設定主機埠，預設是 8000。`MAHJONG_IMAGE` 設定建置和啟動用的映像標籤，
-預設是 `mahjong16:local`。
+`MAHJONG_PORT` 設定主機埠，預設是 8000。`MAHJONG_IMAGE` 指定映像版本，不會自動更新。
+需要進階電腦對手時改用 `v0.2.0-advanced`，並照 [MeowCaTS 的 Docker 用法](meowcats.md#docker-發布)
+多帶一個 Compose 設定檔。
 
 在原生 Linux 上使用一般的 rootful Docker 時，容器以 UID 10001 讀取通行碼檔。
 可以把檔案所有者設為 10001，權限設為 `0600`。若用 rootless Docker 或啟用了 UID 映射，
 按映射後的主機 UID 設定讀取權限。
 
 ```sh
-docker compose build web
+docker compose pull web
 docker compose up -d --no-build --pull never --wait web
 ```
 
@@ -37,17 +39,15 @@ docker compose up -d --no-build --pull never --wait web
 把網址裡的 8000 換掉。用 `docker compose ps` 看容器狀態，啟動失敗時用
 `docker compose logs --tail 100 web` 查原因。
 
-### 使用既有映像
+### 自己建置映像
 
-如果已在自己的 registry 發布映像，把 `MAHJONG_IMAGE` 填成完整的映像名稱，包含版本標籤。
-用原來的 Compose 設定和通行碼檔下載映像並啟動牌桌。
+改過程式或想用尚未發布的內容時，把 `MAHJONG_IMAGE` 設成自訂的本機標籤，例如 `mahjong16:local`，
+再從原始碼建置。通行碼檔和其他設定不變。
 
 ```sh
-docker compose pull web
+docker compose build web
 docker compose up -d --no-build --pull never --wait web
 ```
-
-需要進階電腦對手時，見 [MeowCaTS 的 Docker 建置](meowcats.md#docker-發布)。
 
 ## 分享牌桌
 
@@ -57,9 +57,19 @@ Compose 預設只把牌桌開在 Docker 主機的 `127.0.0.1`。要讓朋友從�
 
 ## 更新與回復版本
 
-換版前先備份，保留目前的映像標籤和 Compose 設定。等玩家打完再更新。取得新版本原始碼後，
-在 `.env` 裡為 `MAHJONG_IMAGE` 設一個新標籤，接著建置映像並啟動牌桌。
-要回到上一版，就用上一版的 Compose 設定，把 `MAHJONG_IMAGE` 改回舊標籤，再執行啟動命令。
+先看新版的[變更紀錄](../CHANGELOG.md)，確認規則有沒有變、舊局能不能續打、能不能退回。
+換版前先備份，記下目前的版本，等玩家打完再更新。接著切到新版的設定檔，把 `.env` 的 `MAHJONG_IMAGE`
+改成同一版，再下載並啟動。
+
+```sh
+git fetch --tags
+git checkout v0.3.0
+docker compose pull web
+docker compose up -d --no-build --pull never --wait web
+```
+
+變更紀錄寫明可以退回時，切回上一版的標籤，把 `MAHJONG_IMAGE` 也改回去，再執行同樣的啟動命令。
+自己建置的映像也一樣，每版用不同的標籤，把 `pull` 換成 `build`。
 
 換容器時，Compose project 名稱相同就會接回原本的 `hand-records` 資料卷。
 `docker compose down` 會保留資料卷。加上 `-v` 就會一起刪除。

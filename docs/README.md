@@ -19,6 +19,7 @@
 | --- | --- |
 | 使用共用帳密驗證或回復舊入口 | [Authelia 閘道](gateway.md) |
 | 建置進階電腦對手 | [MeowCaTS](meowcats.md) |
+| 發布新版本 | [發布版本](release.md) |
 | 查帳號與玩家 ID 的設計決策 | [身分架構決策](adr/0001-account-player-identity.md) |
 | 驗收桌面、手機橫向與瀏覽器操作 | [Web 測試指南](../tests/web/README.md) |
 

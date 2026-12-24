@@ -114,8 +114,9 @@ stderr log 保留供診斷。故障時由應用層對該席本手降級，
 
 ## Docker 發布
 
-`docker build --target advanced -t mahjong16:VERSION .` 會在 Linux 建置 pinned upstream，
-同映像保留 bridge、原生 lookup tables、LGPL 授權與配對的完整修改來源包
+已發布的版本可直接用 `ghcr.io/yuweiiihuang/mahjong16:VERSION-advanced`。
+要自己建置時，`docker build --target advanced -t mahjong16:VERSION .` 會在 Linux 建置 pinned upstream。
+映像保留 bridge、原生 lookup tables、LGPL 授權與配對的完整修改來源包
 `/opt/meowcats/source.tar.gz`。一般 `docker build` 仍只包含標準 AI。
 
 沿用原 Compose project、環境與資料卷，再加 `-f deploy/meowcats/compose.yaml`，

@@ -69,11 +69,12 @@ Funnel 在外側提供 HTTPS，將帳號的 8443 埠轉至主機 loopback 的 18
 [官方 Funnel 指令](https://tailscale.com/docs/reference/tailscale-cli/funnel)
 
 以下用 shell 操作，PowerShell 改用 `$env:` 設定變數。在專案目錄執行 `uv sync --locked`。
-先備妥對應版本的牌桌映像、專案外的私有設定父目錄，以及自己的 HTTPS `.ts.net` 網址。
+切到要部署的[版本](docker.md#安裝與啟動)，備妥專案外的私有設定父目錄和自己的 HTTPS `.ts.net` 網址。
 把下列變數改成實際值，設定目錄本身須是新目錄。
 
 ```sh
-export MAHJONG_IMAGE=mahjong16:<version>
+export MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.2.0
+docker pull "$MAHJONG_IMAGE"
 export MAHJONG_POCKET_CONFIG=/absolute/path/to/pocket-private
 origin=https://<host>.<tailnet>.ts.net
 uv run --locked python deploy/pocket-id/configure.py --output "$MAHJONG_POCKET_CONFIG" --url "$origin" --table-port 18084 --identity-port 18085
@@ -104,6 +105,9 @@ tailscale funnel --bg --https=8443 http://127.0.0.1:18085
 用同一組 Compose 參數執行 `exec identity /app/pocket-id one-time-access-token owner`，
 在正式 HTTPS 網域為管理員建立 Passkey。WebAuthn 綁定網域，localhost 的 Passkey 不會移轉。
 既有部署應沿用私有設定與帳號資料卷，首次設定僅供新部署。
+
+更新或退回時照[版本更新步驟](docker.md#更新與回復版本)切換標籤和 `MAHJONG_IMAGE`，沿用同一組 Compose 參數執行
+`up -d --no-build`。帳號、金鑰和網址都在私有設定與資料卷裡，不在映像中。
 
 同一牌譜卷只能由一個 `web` 寫入，勿用 `down -v`。確認 Caddy 的本機入口後，再對外提供牌桌：
 
