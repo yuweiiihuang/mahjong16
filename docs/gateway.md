@@ -28,11 +28,12 @@ Windows 的測試目錄位於 `MAHJONG_DEPLOY_ROOT`，預設為 `C:\ProgramData\
 Tailscale Funnel 在外側提供 HTTPS，轉發到主機 loopback 的閘道。
 [官方 Funnel 指令](https://tailscale.com/docs/reference/tailscale-cli/funnel)
 
-以下用 shell 操作，PowerShell 改用 `$env:` 設定變數。在專案目錄執行 `uv sync --locked`，備妥 Linux 容器模式的 Docker 引擎、牌桌映像和專案外的
-私有設定父目錄。將網址與路徑改為實際值，設定目錄須尚未建立。
+以下用 shell 操作，PowerShell 改用 `$env:` 設定變數。在專案目錄執行 `uv sync --locked`，備妥 Linux 容器模式的 Docker 引擎和專案外的
+私有設定父目錄，並切到要部署的[版本](docker.md#安裝與啟動)。將網址與路徑改為實際值，設定目錄須尚未建立。
 
 ```sh
-export MAHJONG_IMAGE=mahjong16:<version>
+export MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.2.0
+docker pull "$MAHJONG_IMAGE"
 export MAHJONG_GATEWAY_HOST=<host>.<tailnet>.ts.net
 export MAHJONG_GATEWAY_CONFIG=/absolute/path/to/gateway-private
 export MAHJONG_GATEWAY_PORT=8003

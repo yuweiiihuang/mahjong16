@@ -347,8 +347,11 @@ def main() -> None:
             ], encoding='utf-8'))
             assert all(players in result['players'] for players in records)
             assert multiplayer[1]['player_id'] in result['ids']
-            newest = result['players'][-1]
-            assert newest[0]['player_id'] == multiplayer[1]['player_id']
+            # Entering no longer deals a hand, so prove identity through the account's own records.
+            status, _, payload = request(table_port, '/api/sessions',
+                                         headers={'Cookie': restored_session})
+            assert status == 200
+            assert room_code in [item['room_code'] for item in json.loads(payload)['sessions']]
             print('PASS: fresh volumes restore accounts, encrypted OIDC secrets, records and IDs')
 
             assert request(table_port, '/api/state',
