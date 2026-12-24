@@ -622,7 +622,7 @@ test('table indicator separates the opener sector from turn lamps after seat cha
   }
   state.opener = 2; state.quan_feng = 'S';
   view.updateIndicator(state);
-  assert.equal(fills.slice(-4).indexOf('#78ab7d'), 2, 'round wind no longer moves the green sector');
+  assert.equal(fills.slice(-4).indexOf('#78ab7d'), 2, 'round wind must not move the green sector');
   state.done = true;
   view.updateIndicator(state);
   assert.ok(!text.some(t => t.color === '#102d29'));
