@@ -306,7 +306,15 @@ class WebRoom:
             self.apply(ting_discard, pid=pid, source='auto_ting')
             return
         if self.table.env.phase == 'REACTION':
-            pid = next((candidate for candidate in self.table.env.pending_reactions()
+            pending = self.table.env.pending_reactions()
+            # apply() settles forced passes, but a restart can fall between their commits.
+            # Players get no button for them, so finish them here even when everyone is online.
+            forced = next((candidate for candidate in pending if self.table.env.legal_actions(
+                candidate) == [{'type': 'PASS'}]), None)
+            if forced is not None:
+                self.apply({'type': 'PASS'}, pid=forced, source='auto_pass')
+                return
+            pid = next((candidate for candidate in pending
                         if self.seats[candidate] is None
                         or now - self.seen.get(self.seats[candidate], 0)
                         >= self.RECONNECT_SECONDS), None)

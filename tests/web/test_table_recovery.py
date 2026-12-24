@@ -226,6 +226,114 @@ def test_expired_room_cannot_resume_after_restart(tmp_path, monkeypatch, case):
         store.close()
 
 
+@pytest.mark.parametrize('advanced', [False, True], ids=['four-humans', 'advanced-ai-seat'])
+def test_restart_between_forced_passes_never_stalls_an_online_table(tmp_path, advanced):
+    import time
+
+    from app.web_rooms import RoomRegistry
+    from tests.web.test_seat_ai import Decisions
+
+    forced = [{'type': 'PASS'}]
+    members = ['host', 'seat1', 'seat2', 'seat3']
+    cuts = []  # (saved database, state once every forced pass is in)
+
+    def forced_seats(env):
+        return [pid for pid in env.pending_reactions() if env.legal_actions(pid) == forced]
+
+    def capture(store, room, batch, name):
+        """Copy the database whenever a commit leaves forced passes unanswered."""
+        save = store.save
+
+        def save_and_copy(document, metadata):
+            save(document, metadata)
+            if forced_seats(room.table.env):
+                batch.append(tmp_path / f'{name}-{len(batch)}.sqlite3')
+                store.backup(batch[-1])
+
+        store.save = save_and_copy
+
+    store = HandStore(tmp_path / 'hands.sqlite3')
+    registry = RoomRegistry()
+    try:
+        room = registry.create('host', lambda **kwargs: WebTable(
+            7, record_store=store, defer_recording=True, ai_service=Decisions(), **kwargs),
+            player_id='host')
+        for member in members[1:]:
+            registry.join(member, room.code, player_id=member)
+        if advanced:
+            registry.leave('seat1')
+        with room.changed:
+            if advanced:
+                room.set_ai_levels('host', ['standard', 'advanced', 'standard', 'standard'])
+            room.start('host')
+            # Keep one window of forced passes only, and one that also holds a real choice.
+            wanted = [False, True]
+            while wanted:
+                assert not room.table.env.done
+                batch = []
+                capture(store, room, batch, f'cut{len(wanted)}')
+                while not batch and not room.table.env.done:
+                    pid = room.table.actor()
+                    room.apply(room.table.bot.choose(room.table.env._obs(pid)), pid=pid)
+                del store.save
+                choosers = room.table.env.pending_reactions()
+                if (1 in choosers if advanced else bool(choosers)) == wanted[0]:
+                    cuts += [(path, private_state(room.table.env)) for path in batch]
+                    wanted.pop(0)
+                else:
+                    for path in batch:
+                        path.unlink()
+                # Answer the remaining real choices before the next discard.
+                while room.table.env.phase == 'REACTION':
+                    pid = room.table.actor()
+                    room.apply(forced[0], pid=pid)
+    finally:
+        store.close()
+
+    with_choice = 0
+    first_cuts = len(cuts)
+    for path, expected in cuts:  # Grows while a resumed table is interrupted again.
+        store = HandStore(path)
+        service = Decisions()
+        registry = RoomRegistry()
+        try:
+            for member in members:
+                if advanced and member == 'seat1':
+                    continue
+                saved, = store.player_records(member)
+                room = registry.recover(member, member, saved, lambda doc: WebTable.restore(
+                    doc, store, ai_service=service), store=store)
+            env = room.table.env
+            before = {pid: env.legal_actions(pid) for pid in env.pending_reactions()}
+            assert forced_seats(env)
+            again = []
+            capture(store, room, again, path.stem)
+            with room.changed:
+                now = time.monotonic()
+                room.seen = dict.fromkeys(room.seen, now)
+                room.tick(now)
+                assert private_state(env) == expected
+                cuts += [(copy, expected) for copy in again]
+                choices = {pid: actions for pid, actions in before.items() if actions != forced}
+                assert {pid: env.legal_actions(pid) for pid in env.pending_reactions()} == choices
+                assert not service.jobs
+                recorded = document(store, room.table)
+                assert private_state(replay_hand(recorded)) == expected
+                assert {item['source'] for item in recorded['metadata']['decisions'][-len(
+                    before.keys() - choices.keys()):]} == {'auto_pass'}
+                if choices:
+                    with_choice += 1
+                    room.tick(now + 1)
+                    assert private_state(env) == expected
+                    # Only the bot seat's own choice starts a search, and nothing cancels it.
+                    assert len(service.jobs) == int(advanced)
+                    room.tick(now + 2)
+                    assert not any(job.cancelled.is_set() for _, job in service.jobs)
+        finally:
+            store.close()
+    assert len(cuts) > first_cuts and 0 < with_choice < len(cuts)
+
+
 def test_expired_room_policy_does_not_interrupt_completed_practice(tmp_path):
     from app.web_records import can_resume
 
