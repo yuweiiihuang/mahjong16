@@ -465,6 +465,76 @@ def test_http_form_login_cookie_and_request_boundaries(online_server):
     assert request('GET', '/api/state', cookie=f'mahjong16_access_{address[1]}=123.\xff')[0] == 401
 
 
+def test_repeated_wrong_passcodes_block_every_login_path_but_not_signed_in_players(
+        online_server, monkeypatch):
+    address, handler = online_server
+    handler.access_authorization = b'Basic ZnJpZW5kOnRlc3QtcGFzcw=='
+    right_header = {'Authorization': 'Basic ZnJpZW5kOnRlc3QtcGFzcw=='}
+    wrong_header = {'Authorization': 'Basic ZnJpZW5kOndyb25n'}
+    now = [1000.0]
+    monkeypatch.setattr('app.web.time.monotonic', lambda: now[0])
+
+    def request(method, path, body=None, headers=None):
+        connection = http.client.HTTPConnection(*address, timeout=3)
+        connection.request(method, path, body, {
+            'Content-Type': 'application/x-www-form-urlencoded', **(headers or {})})
+        response = connection.getresponse()
+        result = response.status, dict(response.getheaders()), response.read().decode()
+        connection.close()
+        return result
+
+    def login(password):
+        return request('POST', '/access/login', f'password={password}')
+
+    # A successful login ends the run of wrong guesses.
+    assert [login('wrong')[0] for _ in range(4)] == [401] * 4
+    status, headers, _ = login('test-pass')
+    assert status == 303
+    signed_in = {'Cookie': headers['Set-Cookie'].split(';')[0]}
+    # Credentials for an outer proxy are not passcode guesses.
+    for _ in range(6):
+        outer = {'Authorization': 'Basic b3RoZXI6eA=='}
+        assert request('GET', '/api/state', headers=outer)[0] == 401
+
+    # Guesses through the form and the header share one limit.
+    assert [login('wrong')[0] for _ in range(3)] == [401] * 3
+    assert request('GET', '/api/state', headers=wrong_header)[0] == 401
+    status, headers, body = login('wrong')
+    assert status == 429 and headers['Retry-After'] == '30' and '請等 30 秒' in body
+
+    now[0] += 29
+    status, headers, _ = login('test-pass')
+    assert status == 429 and 'Set-Cookie' not in headers
+    status, headers, _ = request('GET', '/api/state', headers=right_header)
+    assert status == 429 and headers['Retry-After'] == '1'
+    assert request('GET', '/api/state', headers=signed_in)[0] == 200
+
+    now[0] += 1
+    assert login('wrong')[0] == 401
+    assert login('test-pass')[0] == 303
+
+
+def test_changing_the_passcode_ends_existing_logins(online_server):
+    address, handler = online_server
+    handler.access_authorization = b'Basic ZnJpZW5kOnRlc3QtcGFzcw=='
+
+    def request(method, path, body=None, cookie=''):
+        connection = http.client.HTTPConnection(*address, timeout=3)
+        connection.request(method, path, body, {
+            'Content-Type': 'application/x-www-form-urlencoded', 'Cookie': cookie})
+        response = connection.getresponse()
+        response.read()
+        connection.close()
+        return response
+
+    response = request('POST', '/access/login', 'password=test-pass')
+    cookie = response.getheader('Set-Cookie').split(';')[0]
+    assert request('GET', '/api/state', cookie=cookie).status == 200
+
+    handler.access_authorization = b'Basic ZnJpZW5kOm5ldy1wYXNz'
+    assert request('GET', '/api/state', cookie=cookie).status == 401
+
+
 def test_http_static_files_hide_private_paths_and_outside_links(online_server, tmp_path,
                                                                monkeypatch):
     import app.web

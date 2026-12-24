@@ -8,6 +8,7 @@ from copy import deepcopy
 from dataclasses import asdict
 import json
 import logging
+import math
 import secrets
 import sqlite3
 import threading
@@ -36,6 +37,8 @@ from domain.scoring.lookup import load_scoring_assets
 from domain.scoring.score_types import ScoringContext, ScoringTable
 
 WEB_ROOT = Path(__file__).resolve().parents[1] / 'ui' / 'web'
+MAX_PASSCODE_FAILURES = 5
+PASSCODE_WAIT_SECONDS = 30
 
 
 class PracticeRecoveryBlocked(ValueError):
@@ -604,6 +607,11 @@ class WebHandler(SimpleHTTPRequestHandler):
     session_lock = threading.RLock()
     rooms = RoomRegistry()
     access_authorization = b''
+    access_lock = threading.Lock()
+    # shortcut: kept in memory and shared by all visitors, because proxies hide client addresses;
+    # count per client once the server can trust an address passed on by the proxy.
+    access_failures = 0
+    access_blocked_until = 0.0
     trusted_identity_issuer = ''
     record_store: HandStore | None = None
     ai_service: NativeSearches | None = None
@@ -663,12 +671,18 @@ class WebHandler(SimpleHTTPRequestHandler):
                         and time.time() < int(expires) <= time.time() + 86400
                         and signature.isascii()
                         and secrets.compare_digest(signature, self.access_signature(expires)))
-        if not valid_cookie and not secrets.compare_digest(supplied, self.access_authorization):
+        if valid_cookie:
+            return True
+        # Only this username can match, so ignore Basic credentials meant for an outer proxy.
+        status = self.check_passcode(supplied) if supplied.startswith(b'Basic ZnJpZW5kO') else 401
+        if status != 200:
             if self.command in ('GET', 'HEAD') and path in ('/', '/access/login'):
                 self.access_form()
                 return False
-            self.send_response(401)
+            self.send_response(status)
             self.send_header('Cache-Control', 'no-store')
+            if status == 429:
+                self.send_header('Retry-After', str(self.access_wait() or 1))
             self.send_header('Content-Length', '0')
             self.end_headers()
             self.close_connection = True
@@ -686,14 +700,38 @@ class WebHandler(SimpleHTTPRequestHandler):
         """Sign the access expiry with the configured passcode."""
         return hmac.new(self.access_authorization, expires.encode(), 'sha256').hexdigest()
 
+    def access_wait(self) -> int:
+        """Return the whole seconds left before another passcode may be tried."""
+        return math.ceil(max(0.0, self.access_blocked_until - time.monotonic()))
+
+    def check_passcode(self, supplied: bytes) -> int:
+        """Return 200, 401 or 429; while blocked, even the right passcode is refused."""
+        handler = type(self)
+        with handler.access_lock:
+            if self.access_wait():
+                return 429
+            if secrets.compare_digest(supplied, self.access_authorization):
+                return 200
+            handler.access_failures += 1
+            if handler.access_failures >= MAX_PASSCODE_FAILURES:
+                handler.access_failures = 0
+                handler.access_blocked_until = time.monotonic() + PASSCODE_WAIT_SECONDS
+                return 429
+            return 401
+
     def access_form(self, status: int = 200) -> None:
         """Show the passcode form without triggering a browser auth dialog."""
         page = (WEB_ROOT / 'access.html').read_text(encoding='utf-8')
-        page = page.replace('<!--error-->', '通行碼不正確，請再試一次。' if status == 401 else '')
+        wait = self.access_wait() or 1
+        error = {401: '通行碼不正確，請再試一次。',
+                 429: f'猜錯太多次，請等 {wait} 秒後再試。'}.get(status, '')
+        page = page.replace('<!--error-->', error)
         payload = page.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
+        if status == 429:
+            self.send_header('Retry-After', str(wait))
         self.send_header('Content-Length', str(len(payload)))
         self.end_headers()
         if self.command != 'HEAD':
@@ -716,9 +754,12 @@ class WebHandler(SimpleHTTPRequestHandler):
             self.send_error(400)
             return
         supplied = b'Basic ' + base64.b64encode(f'friend:{password}'.encode('utf-8'))
-        if not secrets.compare_digest(supplied, self.access_authorization):
-            self.access_form(401)
+        status = self.check_passcode(supplied)
+        if status != 200:
+            self.access_form(status)
             return
+        with self.access_lock:
+            type(self).access_failures = 0
         expires = str(int(time.time()) + 86400)
         host = urlsplit('http://' + self.headers.get('Host', '')).hostname
         secure = '' if host in ('127.0.0.1', 'localhost', '::1') else '; Secure'

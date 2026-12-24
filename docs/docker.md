@@ -49,6 +49,17 @@ docker compose up -d --no-build --pull never --wait web
 
 需要進階電腦對手時，見 [MeowCaTS 的 Docker 建置](meowcats.md#docker-發布)。
 
+### 猜錯與更換通行碼
+
+連續猜錯 5 次後，要等 30 秒才能再試，這段時間輸入正確的通行碼也會被擋下。次數由全站共用，
+因為反向代理後面分不出是誰在猜。已登入的人不受影響。
+
+更換通行碼時，改好檔案再重建容器。舊通行碼的登入會立即失效，大家要用新通行碼重新登入。
+
+```sh
+docker compose up -d --no-build --pull never --force-recreate --wait web
+```
+
 ## 分享牌桌
 
 Compose 預設只把牌桌開在 Docker 主機的 `127.0.0.1`。要讓朋友從其他裝置連線，在主機上用 HTTPS
