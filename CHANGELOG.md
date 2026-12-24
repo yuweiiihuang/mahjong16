@@ -12,3 +12,4 @@
 ### 修正
 
 - 竹和菊的正花對應的門風對調了，已改正（[#98](https://github.com/yuweiiihuang/mahjong16/pull/98)）。
+- 四人房在重新啟動後，若有人只剩「過」可選，牌局會停住，現在會自動補上（[#100](https://github.com/yuweiiihuang/mahjong16/pull/100)）。
