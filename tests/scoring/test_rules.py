@@ -335,6 +335,7 @@ def test_apply_flowers_rules_counts_regular_flowers(monkeypatch):
     assert _points(breakdown, "ba_xian") == SCORING_VALUES["ba_xian"]
 
 
+@pytest.mark.rule(id="ZH")
 @pytest.mark.parametrize(
     ("wind", "own_flowers"),
     [("E", {"F1", "F5"}), ("S", {"F2", "F6"}), ("W", {"F3", "F8"}), ("N", {"F4", "F7"})],
