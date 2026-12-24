@@ -21,6 +21,8 @@
 ## Code & Tests
 - Follow PEP 8, 4-space indentation, and a 100-character line limit. Give public APIs type hints and docstrings explaining rule decisions; pass explicit context instead of relying on globals.
 - Place Python tests in the corresponding `tests/` subdirectory and Web JavaScript tests in `tests/web/`. Cover new runtime behavior and changes to scoring tables or rule toggles with regression cases.
+- Describe only current rules and usage in maintained docs and code comments, not what changed or was
+  removed. Put history in `CHANGELOG.md`, commits, or PRs. Keep upgrade limits that still apply.
 - Use deterministic fixtures and seeds passed to `Mahjong16Env`, table managers, or bots; cover success, failure, and dead-wall cases where relevant.
 
 ## Task-Specific References

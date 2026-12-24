@@ -67,7 +67,7 @@ def build_strategies(n_players: int, human_pid: Optional[int], bot: str) -> List
 
     Args:
         n_players (int): Number of players.
-        human_pid (Optional[int]): Must be None; console human seats were removed.
+        human_pid (Optional[int]): Must be None; every seat is a bot.
         bot (str): Bot type, must be one of "greedy" or "auto".
 
     Returns:
