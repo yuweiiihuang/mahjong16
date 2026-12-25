@@ -9,13 +9,10 @@ from .score_types import ScoringTable
 
 @lru_cache(maxsize=16)
 def load_scoring_assets(profile_name: str, override_path: str | None = None) -> ScoringTable:
-    """Load a scoring profile and labels from JSON.
+    """Load a scoring profile and labels from JSON, never substituting another table.
 
-    Resolution order:
-      1) ``override_path`` argument (or env var ``MAHJONG16_SCORING_JSON`` if set)
-      2) Project root ``configs/scoring/profiles/<profile_name>.json`` (per-profile export)
-      3) Project root ``configs/scoring/profiles/taiwan_base.json``
-      4) Legacy fallback ``configs/profiles/<profile_name>.json`` then ``configs/<profile_name>.json``
+    ``override_path`` (or env var ``MAHJONG16_SCORING_JSON``) names the only file to read.
+    Without either, the profile's own file under ``configs/scoring/profiles/`` is used.
 
     JSON shapes supported:
       - { "profiles": { "<profile>": {...} }, "labels": {...} }
@@ -30,51 +27,36 @@ def load_scoring_assets(profile_name: str, override_path: str | None = None) -> 
       ScoringTable with values and labels for the profile.
 
     Raises:
-      FileNotFoundError: When no file found or profile missing.
+      FileNotFoundError: When the requested file or profile does not exist.
+      ValueError: When the file is not valid JSON, has no table for the profile, or
+        has a scoring key without a label.
     """
-    candidates: list[Path] = []
     path_str = override_path or os.environ.get("MAHJONG16_SCORING_JSON")
     if path_str:
-        candidates.append(Path(path_str))
+        candidates = [Path(path_str)]
+    else:
+        configs_dir = _project_root() / "configs"
+        candidates = [
+            configs_dir / "scoring" / "profiles" / f"{profile_name}.json",
+            # Older layouts of the same profile.
+            configs_dir / "profiles" / f"{profile_name}.json",
+            configs_dir / f"{profile_name}.json",
+        ]
+    path = next((p for p in candidates if p.is_file()), None)
+    if path is None:
+        raise FileNotFoundError(
+            f"Scoring table for profile '{profile_name}' not found at {candidates[0]}.")
+    table, labels = _extract_table_and_labels(_read_json(path), profile_name)
+    if not isinstance(table, dict):
+        raise ValueError(f"{path} has no scoring table for profile '{profile_name}'.")
+    return ScoringTable(values=table, labels=_resolve_labels(profile_name, table, labels))
 
-    proj_root = _project_root()
-    configs_dir = proj_root / "configs"
-    scoring_dir = configs_dir / "scoring"
-    profiles_dir = scoring_dir / "profiles"
-    if not path_str:
-        candidates.append(profiles_dir / f"{profile_name}.json")
-        if profile_name != "taiwan_base":
-            candidates.append(profiles_dir / "taiwan_base.json")
-        # Backwards compatibility for repos still on configs/profiles/
-        legacy_profiles_dir = configs_dir / "profiles"
-        candidates.append(legacy_profiles_dir / f"{profile_name}.json")
-        if profile_name != "taiwan_base":
-            candidates.append(legacy_profiles_dir / "taiwan_base.json")
-        # Legacy fallback for overrides that may still point to configs/<profile>.json
-        candidates.append(configs_dir / f"{profile_name}.json")
-        if profile_name != "taiwan_base":
-            candidates.append(configs_dir / "taiwan_base.json")
 
-    seen: set[Path] = set()
-    for p in candidates:
-        try:
-            if not p or p in seen:
-                continue
-            seen.add(p)
-            if p.is_file():
-                with p.open("r", encoding="utf-8") as f:
-                    data = json.load(f)
-                table, labels = _extract_table_and_labels(data, profile_name)
-                if isinstance(table, dict):
-                    resolved_labels = _resolve_labels(profile_name, table, labels)
-                    return ScoringTable(values=table, labels=resolved_labels)
-        except Exception:
-            continue
-
-    raise FileNotFoundError(
-        f"Scoring JSON not found or profile '{profile_name}' missing. "
-        f"Provide configs/profiles/taiwan_base.json or set MAHJONG16_SCORING_JSON."
-    )
+def _read_json(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{path} is not valid JSON: {error}") from error
 
 
 def _project_root() -> Path:
@@ -139,11 +121,5 @@ def _load_default_labels() -> dict[str, str]:
         if not legacy.is_file():
             return {}
         path = legacy
-    try:
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-        if isinstance(data, dict):
-            return {str(k): str(v) for k, v in data.items()}
-    except Exception:
-        return {}
-    return {}
+    data = _read_json(path)
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
