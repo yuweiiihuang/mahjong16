@@ -309,6 +309,23 @@ def test_slow_decision_falls_back_without_waiting_for_it():
         service.close()
 
 
+def test_late_result_is_rejected_even_when_polled_after_it_is_ready():
+    strategy = Blocked()
+    service, table = advanced_table(strategy, timeout=1)
+    try:
+        assert table.choose_bot(0) is None
+        search = table.ai_pending[2]
+        assert strategy.started.wait(5)
+        time.sleep(max(0, search.deadline - time.monotonic()) + .01)
+        strategy.release.set()
+        search.future.exception(timeout=5)
+        assert table.choose_bot(0) in table.env.legal_actions(0)
+        assert table.ai_failures[0] == 'TimeoutError'
+    finally:
+        strategy.release.set()
+        service.close()
+
+
 @pytest.mark.parametrize('choose', [
     lambda obs: 1 / 0,
     lambda obs: {'type': 'DISCARD', 'tile': 99, 'from': 'hand'},

@@ -55,7 +55,10 @@ class AdvancedAI:
     def _choose(self, observation: dict, cancelled: threading.Event, deadline: float) -> dict:
         if cancelled.is_set() or time.monotonic() >= deadline:
             raise TimeoutError('Decision cancelled or deadline exceeded')
-        return self.strategy.choose(observation)
+        action = self.strategy.choose(observation)
+        if time.monotonic() >= deadline:  # A table may only poll after the late result is ready.
+            raise TimeoutError('Decision finished after its deadline')
+        return action
 
     def close(self) -> None:
         """Drop queued decisions and wait for the running one before shutdown."""

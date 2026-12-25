@@ -130,7 +130,11 @@ def _counts(values: np.ndarray) -> np.ndarray:
 
 def _progress(tables: tuple[np.ndarray, np.ndarray], state: np.ndarray,
               actions: np.ndarray) -> np.ndarray:
-    """Describe the hand left by each action: tiles missing, and unseen tiles that reduce it."""
+    """Describe the hand left by each action: tiles missing, and unseen tiles that reduce it.
+
+    PONG and GANG actions carry no tile, so their copies stay in the hand counted here. The weights
+    expect exactly these inputs; counting differently needs a new model file and version.
+    """
     hand = _counts((state[:34] + state[34:68]) * 4)
     seats = state[113:997].reshape(4, 221)
     own = seats[0, 46:].reshape(5, 35)[:, :34].sum(-1) * 4
