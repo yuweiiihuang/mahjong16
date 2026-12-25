@@ -75,6 +75,8 @@ mlruns/
 # 暫存資料與資料集（若需版本控管，改用 .gitattributes LFS 或將特定檔案移除於忽略清單）
 data/
 datasets/
+*.sqlite3
+*.sqlite3-*
 .tmp/
 .cache/
 **/.ipynb_checkpoints/

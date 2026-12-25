@@ -62,7 +62,8 @@ docker compose up -d --no-build --pull never --force-recreate --wait web
 ## 分享牌桌
 
 Compose 預設只把牌桌開在 Docker 主機的 `127.0.0.1`。要讓朋友從其他裝置連線，在主機上用 HTTPS
-反向代理或隧道轉發到這個埠，並保留存取驗證。需要讓朋友分別登入自己的帳號時，可加上
+反向代理或隧道轉發到這個埠，並保留存取驗證。反向代理的設定要求見
+[多人連線](multiplayer.md#部署與驗收)。需要讓朋友分別登入自己的帳號時，可加上
 [Pocket ID／Passkey](pocket-id.md)。
 
 ## 更新與回復版本
@@ -100,6 +101,11 @@ docker compose cp web:/var/lib/mahjong16/hands-backup.sqlite3 ./hands-backup.sql
 ```
 
 備份裡有暗牌和牌牆。把檔案存到資料卷之外，只讓有權限的人讀取。
+複製完成後，刪掉留在資料卷裡的那一份，下次才能用同樣的檔名備份。
+
+```sh
+docker compose exec web rm /var/lib/mahjong16/hands-backup.sqlite3
+```
 
 ### 讓容器讀得到備份檔
 

@@ -5,8 +5,11 @@ Pocket ID 管理帳號、邀請和 Passkey，OAuth2 Proxy 驗證登入，牌桌�
 [身分架構決策](adr/0001-account-player-identity.md)。
 
 先在本機驗證。對外部署需要固定 HTTPS 網址，牌桌與帳號服務各用獨立的 origin，
-並核對 OIDC issuer、callback 和 Secure cookie。目前只支援 Tailscale Funnel：公開設定產生器只接受 `https://<主機>.ts.net`，
-詳見 [用 Tailscale Funnel 對外分享](#用-tailscale-funnel-對外分享)。
+並核對 OIDC issuer、callback 和 Secure cookie。對外部署目前只測過 Tailscale Funnel，公開設定產生器也只接受
+`https://<主機>.ts.net`，詳見 [用 Tailscale Funnel 對外分享](#用-tailscale-funnel-對外分享)。
+
+**從通行碼改用帳號時，舊紀錄不會跟過去。** 帳號第一次登入會得到新的玩家 ID，看不到先前用通行碼打的牌局，
+也不能續打。牌譜仍在資料庫裡，管理者可以[離線匯出](hand-recording.md)。請先打完手上的牌局再更換。
 
 ## 在本機試用
 
