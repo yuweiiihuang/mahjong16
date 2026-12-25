@@ -233,7 +233,7 @@ class WebRoom:
         else:
             for pid in range(4):
                 self.record_seat(pid)
-            self.table.new_table(activate_recording=True, reset_ai=False)
+            self.table.new_table(activate_recording=True, reset_ai=False, keep_seats=True)
         self.started = True
         self.event = None
         self.thinking = False

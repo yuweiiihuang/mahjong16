@@ -4,6 +4,8 @@ import json
 import pytest
 from app.web import WebTable
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 def test_start_and_advance_to_human():
     table = WebTable(seed=42)

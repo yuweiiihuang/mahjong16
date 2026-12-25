@@ -17,6 +17,8 @@ from domain.gameplay.recording import private_state, replay_hand
 from domain.table import deal
 from domain.tiles import is_flower
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 @pytest.fixture
 def store(tmp_path):

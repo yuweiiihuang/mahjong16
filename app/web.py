@@ -106,8 +106,11 @@ class WebTable:
         self.new_table(waiting=waiting)
 
     def new_table(self, *, activate_recording: bool = False, waiting: bool = False,
-                  reset_ai: bool = True) -> None:
-        """Start a fresh practice table with fixed initial seats and 1,000 points each."""
+                  reset_ai: bool = True, keep_seats: bool = False) -> None:
+        """Start a table with random seats and 1,000 points each; the East seat deals first.
+
+        `keep_seats` deals from the seats already drawn, such as those shown in a room lobby.
+        """
         self.check_recording()
         if self.recording_enabled and getattr(self, 'round', 0) and not self.env.done:
             raise ValueError('本局尚未結束，請先胡牌或流局後再開新對局。')
@@ -122,10 +125,14 @@ class WebTable:
         self.table_id = str(uuid4())
         if activate_recording:
             self.recording_enabled = self.record_store is not None
-        self.manager = TableManager(self.env.rules, seed=self.env.reset_rng_seed)
-        self.manager.state = TableState(
-            seat_winds=['E', 'S', 'W', 'N'], seating_order=[0, 1, 2, 3]
-        )
+        if keep_seats:
+            drawn = self.manager.state
+            self.manager.state = TableState(
+                seat_winds=drawn.seat_winds, seating_order=drawn.seating_order,
+                dealer_pid=drawn.seating_order[0], opener_pid=drawn.opener_pid)
+        else:
+            self.manager = TableManager(self.env.rules, seed=self.env.reset_rng_seed)
+            self.manager.initialize(self.env.rules.n_players)
         self.totals = [1000] * self.env.rules.n_players
         self.round = 0
         if waiting:
@@ -134,7 +141,7 @@ class WebTable:
             self.settlement = None
             self.events = []
             self.env.recorder = None
-            self.env.reset()
+            self.manager.start_hand(self.env)  # Show the seats drawn for the first deal.
         else:
             self.start_hand()
 
@@ -1279,8 +1286,9 @@ class WebHandler(SimpleHTTPRequestHandler):
                     elif self.path == '/api/start':
                         if not table.waiting:
                             raise ValueError('本桌已開局。')
-                        table.start_hand()
-                        data = table.snapshot()
+                        playback = []
+                        table.start_hand(playback)  # Bots may act before the player.
+                        data = {**table.snapshot(), 'playback': playback}
                     elif self.path == '/api/next':
                         data = table.next_hand()
                     else:

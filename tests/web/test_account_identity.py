@@ -16,6 +16,8 @@ from app.web import WebHandler, WebTable
 from app.web_rooms import RoomRegistry
 from app.training_export import decision_samples
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 ISSUER = 'http://localhost:18081'
 AUTHORIZATION = 'Basic c3RhZ2U6cHJpdmF0ZS1nYXRld2F5'

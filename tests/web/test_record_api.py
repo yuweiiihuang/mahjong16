@@ -13,6 +13,8 @@ from app.web import WebHandler, WebTable
 from app.web_rooms import RoomRegistry
 from domain.gameplay.recording import private_state
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 @contextmanager
 def server(path, *, waiting=False):

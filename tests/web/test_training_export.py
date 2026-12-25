@@ -14,6 +14,8 @@ from domain.gameplay.recording import HandRecorder
 from domain.rules.ruleset import Ruleset
 from tests.helpers.tile_pool import TilePool
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 def test_completed_web_samples_keep_decision_time_and_source(tmp_path):
     store = HandStore(tmp_path / 'hands.sqlite3')

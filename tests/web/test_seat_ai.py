@@ -17,6 +17,8 @@ from domain.gameplay.recording import private_state, replay_hand
 from domain.rules.ruleset import Ruleset
 from tests.web.test_record_api import call, server
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 class Decisions:
     """Controlled in-flight decisions; completion order belongs to each test."""

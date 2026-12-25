@@ -8,6 +8,8 @@ import pytest
 from app.web import WebTable
 from app.web_rooms import WebRoom
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 def reaction_table(human_pids=None, hu=False):
     table = WebTable(42, human_pids={0, 1, 2, 3} if human_pids is None else human_pids)
