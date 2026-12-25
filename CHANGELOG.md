@@ -11,6 +11,8 @@
 
 ### 新增
 
+- 進階電腦對手改為內建模型，標準映像就能使用。牌譜會記錄模型名稱和版本。
+  Docker 的 `advanced` target 和 `--meowcats-*` 參數已移除，原本自行建置進階映像的站主改用標準映像。
 - 通行碼連續猜錯 5 次後，要等 30 秒才能再試（[#99](https://github.com/yuweiiihuang/mahjong16/pull/99)）。
 
 ### 修正

@@ -19,11 +19,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from app.web_ai import NativeSearches
+from app.web_ai import AdvancedAI, load_advanced_ai
 from app.episode import observation as bot_observation
 from app.web_rooms import RoomRegistry, WebRoom, legal_match, player_name
 from app.hand_store import HandStore, PersistentHandRecorder, RecordingError, _now
-from app.ai_history import public_ai_failure
+from app.ai_history import ADVANCED_STRATEGY, public_ai_failure
 
 from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import engine_version, replay_hand
@@ -54,7 +54,7 @@ class WebTable:
     def __init__(self, seed: int | None = None, human_pids: set[int] | None = None, *,
                  record_store: HandStore | None = None, defer_recording: bool = False,
                  player_id: str | None = None, waiting: bool = False,
-                 ai_service: NativeSearches | None = None):
+                 ai_service: AdvancedAI | None = None):
         self.human_pids = {0} if human_pids is None else set(human_pids)
         self.auto_ting_discard = [True] * 4
         self.ai_service = ai_service
@@ -171,7 +171,7 @@ class WebTable:
 
     @classmethod
     def restore(cls, document: dict, store: HandStore, *,
-                ai_service: NativeSearches | None = None) -> WebTable:
+                ai_service: AdvancedAI | None = None) -> WebTable:
         """Verify a durable prefix before restoring it; never reapply settled payments."""
         metadata = deepcopy(document['metadata'])
         recovery = metadata.get('recovery', {})
@@ -301,6 +301,10 @@ class WebTable:
             if pending_key != key:
                 self.cancel_ai()
                 key = (self.table_id, self.round, self.decision_version, pid)
+            elif search.expired():
+                self.cancel_ai()
+                self.fail_ai(pid, 'TimeoutError')
+                return self.bot.choose(bot_observation(self.env, pid))
             elif not search.future.done():
                 return None
             else:
@@ -308,16 +312,16 @@ class WebTable:
                 try:
                     action = search.future.result()
                     if action not in self.env.legal_actions(pid):
-                        raise ValueError('Illegal native action')
+                        raise ValueError('Illegal advanced AI action')
                     return action
                 except Exception as error:
-                    logging.exception('Native seat decision failed')
+                    logging.exception('Advanced seat decision failed')
                     self.fail_ai(pid, type(error).__name__)
                     return self.bot.choose(bot_observation(self.env, pid))
         if self.ai_service is None:
             self.fail_ai(pid, 'unavailable')
         else:
-            search = self.ai_service.submit(bot_observation(self.env, pid), self.env.rules)
+            search = self.ai_service.submit(bot_observation(self.env, pid))
             if search is not None:
                 self.ai_pending = (key, pid, search)
                 return None
@@ -396,7 +400,7 @@ class WebTable:
             }
             if source == 'bot':
                 self.env.recorder.step_context.update(
-                    strategy=('meowcats_2000' if self.ai_levels[pid] == 'advanced'
+                    strategy=(ADVANCED_STRATEGY if self.ai_levels[pid] == 'advanced'
                               and not self.ai_failures[pid] else 'greedy'),
                     ai_failure=self.ai_failures[pid])
             if self.request_id is not None:
@@ -614,7 +618,7 @@ class WebHandler(SimpleHTTPRequestHandler):
     access_blocked_until = 0.0
     trusted_identity_issuer = ''
     record_store: HandStore | None = None
-    ai_service: NativeSearches | None = None
+    ai_service: AdvancedAI | None = None
 
     def __init__(self, request, client_address, server):
         # Cookies ignore ports: isolate local test servers from the user's live table.
@@ -1264,13 +1268,7 @@ def main() -> None:
                         help='Protect all requests with a passcode read from this file.')
     parser.add_argument('--trusted-identity-issuer', default='',
                         help='Trust the private gateway subject only with its Basic credential.')
-    parser.add_argument('--meowcats-bridge', type=Path,
-                        help='Explicitly built MeowCaTS bridge for advanced seat AI.')
-    parser.add_argument('--meowcats-runtime', type=Path,
-                        help='Matching native runtime with fixed 2000-sample configuration.')
     args = parser.parse_args()
-    if bool(args.meowcats_bridge) != bool(args.meowcats_runtime):
-        parser.error('Specify both --meowcats-bridge and --meowcats-runtime')
     if args.trusted_identity_issuer and not args.access_password_file:
         parser.error('--trusted-identity-issuer requires --access-password-file')
     WebHandler.trusted_identity_issuer = args.trusted_identity_issuer
@@ -1292,8 +1290,7 @@ def main() -> None:
     except OSError:
         WebHandler.record_store.close()
         raise
-    if args.meowcats_bridge:
-        WebHandler.ai_service = NativeSearches(args.meowcats_bridge, args.meowcats_runtime)
+    WebHandler.ai_service = load_advanced_ai()
     server.daemon_threads = False
     stop = threading.Event()
     scheduler = threading.Thread(target=WebHandler.rooms.run, args=(stop,), daemon=True)

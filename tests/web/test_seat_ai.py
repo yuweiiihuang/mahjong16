@@ -1,9 +1,6 @@
-"""Seat policy, takeover, durable recovery and bounded native worker contracts."""
-from concurrent.futures import Future, ThreadPoolExecutor
+"""Seat policy, takeover, durable recovery and bounded background decision contracts."""
+from concurrent.futures import Future
 from copy import deepcopy
-import os
-from pathlib import Path
-import sys
 import threading
 import time
 
@@ -11,8 +8,10 @@ import pytest
 
 from app.hand_store import HandStore, stored_hand
 from app.web import WebTable
-from app.web_ai import NativeSearches, Search
+from app.episode import observation as bot_observation
+from app.web_ai import AdvancedAI, Search, load_advanced_ai
 from app.web_rooms import RoomRegistry, WebRoom
+from bots.neural import MODEL_PATH
 from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import private_state, replay_hand
 from domain.rules.ruleset import Ruleset
@@ -25,7 +24,7 @@ class Decisions:
     def __init__(self):
         self.jobs = []
 
-    def submit(self, observation, rules):
+    def submit(self, observation):
         future = Future()
         future.set_running_or_notify_cancel()
         search = Search(future, threading.Event())
@@ -260,7 +259,7 @@ def test_pending_search_does_not_block_another_room_and_uses_only_visible_snapsh
         room.table.interrupt_recording('test_cleanup')
 
 
-@pytest.mark.parametrize('error', [TimeoutError('slow'), RuntimeError('native crash')])
+@pytest.mark.parametrize('error', [TimeoutError('slow'), RuntimeError('crash')])
 def test_failed_search_downgrades_only_its_seat_for_this_hand(monkeypatch, error):
     room, service, clock = room_with_search(monkeypatch)
     with room.changed:
@@ -274,266 +273,98 @@ def test_failed_search_downgrades_only_its_seat_for_this_hand(monkeypatch, error
         room.table.interrupt_recording('test_cleanup')
 
 
-def runtime_config(path):
-    (path / 'config.ini').write_text('''[MCTS]
-TotalSampleCount=2000
-ThreadNum=0
-WaitReleaseTree=1
-UseTime=0
-[BaseConfig]
-SampleCount=2000
-SampleFirstRound=100
-SamplePerRound=100
-UseTime=0
-[Multithread]
-ThreadNum=0
-''')
+def advanced_table(strategy, **options):
+    service = AdvancedAI(strategy, **options)
+    table = WebTable(7, human_pids=set(range(4)), ai_service=service)
+    table.ai_levels[0] = 'advanced'
+    return service, table
 
 
-@pytest.mark.parametrize('hang', ['initialize', 'choose', 'error'])
-def test_real_adapter_timeout_or_crash_reaps_process_and_falls_back(tmp_path, monkeypatch, hang):
-    import subprocess
-    processes = []
-    popen = subprocess.Popen
+class Blocked:
+    """Hold every decision until the test releases it."""
 
-    def track(*args, **kwargs):
-        process = popen(*args, **kwargs)
-        processes.append(process)
-        return process
+    def __init__(self):
+        self.started, self.release = threading.Event(), threading.Event()
 
-    monkeypatch.setattr('bots.meowcats.subprocess.Popen', track)
-    runtime_config(tmp_path)
-    bridge = tmp_path / 'bridge'
-    bridge.write_text(f'#!{sys.executable}\nimport os,sys,time\n'
-                      'open(str(os.getpid())+".pid","w").write(str(os.getpid()))\n' +
-                      ('time.sleep(10)\n' if hang == 'initialize' else
-                       'print("READY 1",flush=True)\nfor line in sys.stdin:\n ' +
-                       ('time.sleep(10)\n' if hang == 'choose' else 'sys.exit(4)\n')))
-    bridge.chmod(0o755)
-    service = NativeSearches(bridge, tmp_path, timeout=.5)
+    def choose(self, obs):
+        self.started.set()
+        self.release.wait(10)
+        return obs['legal_actions'][0]
+
+
+def test_slow_decision_falls_back_without_waiting_for_it():
+    strategy = Blocked()
+    service, table = advanced_table(strategy, timeout=.05)
     try:
-        table = WebTable(7, human_pids=set(range(4)), ai_service=service)
-        table.ai_levels[0] = 'advanced'
         assert table.choose_bot(0) is None
-        search = table.ai_pending[2]
-        with pytest.raises((TimeoutError, RuntimeError)):
-            search.future.result(timeout=3)
-        action = table.choose_bot(0)
-        assert action in table.env.legal_actions(0)
-        assert table.ai_failures[0] in ('TimeoutError', 'RuntimeError')
+        assert strategy.started.wait(5)
+        assert table.choose_bot(0) is None or table.ai_failures[0]
+        time.sleep(.06)
+        assert table.choose_bot(0) in table.env.legal_actions(0)
+        assert table.ai_failures[0] == 'TimeoutError'
+        assert table.snapshot()['ai_failure_reasons'][0] == 'timeout'
+        assert table.ai_pending is None
     finally:
+        strategy.release.set()
         service.close()
-    assert processes
-    assert all(process.poll() is not None for process in processes)
 
 
-def test_worker_reuses_bridge_replaces_failed_one_and_reaps_on_close(tmp_path, monkeypatch):
-    import subprocess
-    processes = []
-    popen = subprocess.Popen
+@pytest.mark.parametrize('choose', [
+    lambda obs: 1 / 0,
+    lambda obs: {'type': 'DISCARD', 'tile': 99, 'from': 'hand'},
+], ids=['crash', 'illegal action'])
+def test_broken_strategy_falls_back(choose):
+    class Broken:
+        def choose(self, obs):
+            return choose(obs)
 
-    def track(*args, **kwargs):
-        process = popen(*args, **kwargs)
-        processes.append(process)
-        return process
-
-    monkeypatch.setattr('bots.meowcats.subprocess.Popen', track)
-    runtime_config(tmp_path)
-    bridge = tmp_path / 'bridge'
-    # The first process crashes on its second request; replacements answer normally.
-    bridge.write_text(f'#!{sys.executable}\nimport os,sys\n'
-                      'first=not os.path.exists("started")\nopen("started","a").close()\n'
-                      'print("READY 1",flush=True)\n'
-                      'for n,line in enumerate(sys.stdin):\n'
-                      ' open("requests","a").write(line)\n'
-                      ' if first and n==1: sys.exit(4)\n'
-                      ' print("OK",line.split()[1],0,flush=True)\n')
-    bridge.chmod(0o755)
-    service = NativeSearches(bridge, tmp_path, timeout=3)
-    # One worker makes thread-local reuse deterministic; idle-thread pickup is racy.
-    service.executor.shutdown()
-    service.executor = ThreadPoolExecutor(max_workers=1)
-    table = WebTable(7, human_pids=set(range(4)))
-    from app.training_export import player_observation
-    observation = player_observation(table.env, 0)
-    observation['melds_all'] = [p['melds'] for p in observation['players']]
-    assert len(observation['legal_actions']) > 1
-    rules = table.env.rules
-
-    def decide():
-        return service.submit(observation, rules).future.result(timeout=5)
-
+    service, table = advanced_table(Broken())
     try:
-        first = decide()
-        assert first in observation['legal_actions']
-        with pytest.raises(RuntimeError):
-            decide()
-        assert processes[0].poll() is not None
-        for _ in range(4):
-            assert decide() == first
-        assert len(processes) == 2
-        # A cancelled or expired search fails without costing the warm bridge.
-        cancelled = threading.Event()
-        cancelled.set()
-        for event, deadline in ((cancelled, time.monotonic() + 3),
-                                (threading.Event(), time.monotonic() - 1)):
-            stale = service.executor.submit(service._choose, observation, rules, event,
-                                            deadline)
-            with pytest.raises(TimeoutError):
-                stale.result(timeout=5)
-            assert decide() == first
-            assert len(processes) == 2
-        # A bridge that dies while idle is replaced before the next request.
-        processes[1].kill()
-        processes[1].wait()
-        assert decide() == first
-        assert len(processes) == 3
-        assert processes[2].poll() is None
-        assert all(not strategy.latencies for strategy in service.strategies)
-        # Different table rules reuse the bridge; each request is shaped by its own rules.
-        other = deepcopy(rules)
-        other.dead_wall_base += 8
-        assert service.submit(observation, other).future.result(timeout=5) == first
-        draws = [line.split()[3] for line in
-                 (tmp_path / 'requests').read_text().splitlines()[-2:]]
-        assert draws[0] != draws[1]
-        # Invalid input fails before sending and leaves the bridge reusable.
-        broken = deepcopy(observation)
-        broken['hand'] = [0] * 16
-        with pytest.raises(ValueError):
-            service.submit(broken, rules).future.result(timeout=5)
-        assert decide() == first
-        assert len(processes) == 3
-        assert processes[2].poll() is None
+        assert table.choose_bot(0) is None
+        table.ai_pending[2].future.exception(timeout=5)
+        assert table.choose_bot(0) in table.env.legal_actions(0)
+        assert table.ai_failures[0]
+        assert table.snapshot()['ai_degraded'] == [True, False, False, False]
     finally:
         service.close()
-    assert all(process.poll() is not None for process in processes)
-    assert not service.strategies
-    # Only the crashed and killed bridges' stderr logs are kept for diagnosis.
-    assert len(list(tmp_path.glob('meowcats-*.log'))) == 2
 
 
-def test_two_workers_each_own_one_bridge_and_close_reaps_both(tmp_path, monkeypatch):
-    import subprocess
-    processes = []
-    popen = subprocess.Popen
-
-    def track(*args, **kwargs):
-        process = popen(*args, **kwargs)
-        processes.append(process)
-        return process
-
-    monkeypatch.setattr('bots.meowcats.subprocess.Popen', track)
-    runtime_config(tmp_path)
-    bridge = tmp_path / 'bridge'
-    # Slow answers keep both workers busy at once.
-    bridge.write_text(f'#!{sys.executable}\nimport sys,time\nprint("READY 1",flush=True)\n'
-                      'for line in sys.stdin:\n time.sleep(.4)\n'
-                      ' print("OK",line.split()[1],0,flush=True)\n')
-    bridge.chmod(0o755)
-    service = NativeSearches(bridge, tmp_path, timeout=3)
-    table = WebTable(7, human_pids=set(range(4)))
-    from app.training_export import player_observation
-    observation = player_observation(table.env, 0)
-    observation['melds_all'] = [p['melds'] for p in observation['players']]
-    rules = table.env.rules
-    try:
-        for _ in range(2):
-            pair = [service.submit(observation, rules) for _ in range(2)]
-            assert all(s.future.result(timeout=5) in observation['legal_actions'] for s in pair)
-            # One distinct bridge per worker, reused by the second concurrent pair.
-            assert len(processes) == 2
-            assert len({id(strategy) for strategy in service.strategies}) == 2
-        assert all(process.poll() is None for process in processes)
-    finally:
-        service.close()
-    assert all(process.poll() is not None for process in processes)
-    assert not service.strategies
-    assert not list(tmp_path.glob('meowcats-*.log'))
+def test_queue_is_bounded_and_cancelled_or_expired_work_never_runs():
+    strategy = Blocked()
+    service, table = advanced_table(strategy, timeout=5, capacity=2)
+    observation = bot_observation(table.env, 0)
+    running = service.submit(observation)
+    assert strategy.started.wait(5)
+    queued = service.submit(observation)
+    assert service.submit(observation) is None
+    queued.cancel()
+    strategy.release.set()
+    assert running.future.result(timeout=5) in observation['legal_actions']
+    with pytest.raises(TimeoutError):
+        queued.future.result(timeout=5)
+    service.timeout = -1
+    with pytest.raises(TimeoutError):
+        service.submit(observation).future.result(timeout=5)
+    service.close()
+    assert service.submit(observation) is None
 
 
-def test_cancel_during_cold_start_keeps_bridge_and_close_keeps_dead_bridge_log(
-        tmp_path, monkeypatch):
-    import subprocess
-    processes = []
-    popen = subprocess.Popen
-
-    def track(*args, **kwargs):
-        process = popen(*args, **kwargs)
-        processes.append(process)
-        return process
-
-    monkeypatch.setattr('bots.meowcats.subprocess.Popen', track)
-    runtime_config(tmp_path)
-    bridge = tmp_path / 'bridge'
-    # Slow handshake leaves time to cancel while the bridge is still starting.
-    bridge.write_text(f'#!{sys.executable}\nimport sys,time\ntime.sleep(.3)\n'
-                      'print("READY 1",flush=True)\n'
-                      'for line in sys.stdin: print("OK",line.split()[1],0,flush=True)\n')
-    bridge.chmod(0o755)
-    service = NativeSearches(bridge, tmp_path, timeout=3)
-    service.executor.shutdown()
-    service.executor = ThreadPoolExecutor(max_workers=1)
-    table = WebTable(7, human_pids=set(range(4)))
-    from app.training_export import player_observation
-    observation = player_observation(table.env, 0)
-    observation['melds_all'] = [p['melds'] for p in observation['players']]
-    rules = table.env.rules
-    try:
-        cancelled = threading.Event()
-        search = service.executor.submit(service._choose, observation, rules, cancelled,
-                                         time.monotonic() + 3)
-        threading.Timer(.1, cancelled.set).start()
-        with pytest.raises(TimeoutError):
-            search.result(timeout=5)
-        assert len(processes) == 1 and processes[0].poll() is None
-        assert service.submit(observation, rules).future.result(timeout=5)
-        assert len(processes) == 1
-        # Dies while idle, then the server shuts down before any reuse check.
-        processes[0].kill()
-        processes[0].wait()
-    finally:
-        service.close()
-    assert not service.strategies
-    assert len(list(tmp_path.glob('meowcats-*.log'))) == 1
+def test_unusable_model_only_disables_advanced_ai(tmp_path, monkeypatch):
+    altered = tmp_path / 'model.npz'
+    altered.write_bytes(b'not the released model')
+    for path in (altered, tmp_path / 'missing.npz'):
+        monkeypatch.setattr('bots.neural.NeuralStrategy.__init__.__defaults__',
+                            (path, '0' * 64))
+        assert load_advanced_ai() is None
 
 
-def test_worker_capacity_queue_cancellation_and_shutdown(tmp_path):
-    runtime_config(tmp_path)
-    bridge = tmp_path / 'bridge'
-    bridge.write_text(f'#!{sys.executable}\nimport sys,time\ntime.sleep(10)\n')
-    bridge.chmod(0o755)
-    service = NativeSearches(bridge, tmp_path, timeout=.3)
-    table = WebTable(7, human_pids=set(range(4)))
-    from app.training_export import player_observation
-    observation = player_observation(table.env, 0)
-    observation['melds_all'] = [p['melds'] for p in observation['players']]
-    try:
-        searches = [service.submit(observation, table.env.rules) for _ in range(4)]
-        assert all(search is not None for search in searches)
-        assert service.submit(observation, table.env.rules) is None
-        searches[-1].cancel()
-        assert searches[-1].cancelled.is_set()
-        assert not searches[-1].future.done()
-        # Repeated cancellation cannot free capacity while workers remain occupied.
-        for _ in range(100):
-            searches[-1].cancel()
-            assert service.submit(observation, table.env.rules) is None
-    finally:
-        service.close()
-    assert all(search.future.done() for search in searches)
-    assert not service.searches
-    assert service.submit(observation, table.env.rules) is None
-
-
-@pytest.mark.skipif(not os.environ.get('MEOWCATS_BRIDGE'), reason='Native bridge not configured')
+@pytest.mark.skipif(not MODEL_PATH.exists(), reason='Model file is not in this checkout')
 @pytest.mark.parametrize('levels', [
     ['standard', 'advanced', 'standard', 'advanced'],
     ['standard', 'advanced', 'advanced', 'advanced'],
 ])
-def test_native_mixed_and_three_advanced_seats_complete_recorded_hand(tmp_path, levels):
-    service = NativeSearches(Path(os.environ['MEOWCATS_BRIDGE']),
-                            Path(os.environ['MEOWCATS_RUNTIME']))
+def test_mixed_and_three_advanced_seats_complete_recorded_hand(tmp_path, levels):
+    service = load_advanced_ai()
     store = HandStore(tmp_path / 'hands.sqlite3')
     try:
         table = WebTable(7, waiting=True, ai_service=service, record_store=store)
@@ -544,7 +375,7 @@ def test_native_mixed_and_three_advanced_seats_complete_recorded_hand(tmp_path, 
                 break
             table.advance()
             if table.ai_pending:
-                table.ai_pending[2].future.result(timeout=17)
+                table.ai_pending[2].future.result(timeout=5)
             elif not table.env.done:
                 table.act(table.bot.choose(table.env._obs(0)))
         assert table.env.done
@@ -553,12 +384,11 @@ def test_native_mixed_and_three_advanced_seats_complete_recorded_hand(tmp_path, 
         replay_hand(record)
         actual = {pid: {d['strategy'] for d in record['metadata']['decisions']
                         if d['pid'] == pid and d['source'] == 'bot'} for pid in range(1, 4)}
-        assert actual == {pid: {'meowcats_2000' if levels[pid] == 'advanced' else 'greedy'}
+        assert actual == {pid: {'neural_v1' if levels[pid] == 'advanced' else 'greedy'}
                           for pid in range(1, 4)}
     finally:
         service.close()
         store.close()
-    assert not service.searches
 
 
 def test_real_pending_reaction_is_cancelled_by_private_reply_without_progress_leak(monkeypatch):
@@ -601,7 +431,7 @@ def test_real_pending_reaction_is_cancelled_by_private_reply_without_progress_le
         table.interrupt_recording('test_cleanup')
 
 
-def test_registry_join_cancels_free_seat_native_decision_without_changing_tiles(monkeypatch):
+def test_registry_join_cancels_free_seat_decision_without_changing_tiles(monkeypatch):
     clock = [100.0]
     monkeypatch.setattr('app.web_rooms.time.monotonic', lambda: clock[0])
     service = Decisions()
