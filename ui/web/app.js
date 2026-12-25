@@ -516,11 +516,11 @@ function render(){
   ['.wind-bottom','.wind-right','.wind-top','.wind-left'].forEach((selector, seat) => {
     const pid = order[(ownSeat + seat) % 4];
     const el = document.querySelector(selector);
-    el.textContent = winds[['E','S','W','N'].indexOf(state.seat_winds[pid])];
+    el.textContent = winds[['E','S','W','N'].indexOf(state.seat_winds[pid])] ?? '';
     el.classList.toggle('active', !state.done && state.phase !== 'REACTION' && pid === state.actor);
   });
   document.querySelector('.compass').setAttribute('aria-label',
-    state.room && !state.room.started ? '等待朋友入座' :
+    waiting ? state.room ? '等待朋友入座' : '等待開局' :
       `${$('round-wind').textContent}；剩餘 ${state.remaining} 張；${doorWinds(state) ? `${winds[['E','S','W','N'].indexOf(state.seat_winds[state.opener])]}家開門；` : ''}${state.done ? '本局結束' : state.phase === 'REACTION' || state.actor === null ? '等待回應' : `輪到${winds[['E','S','W','N'].indexOf(state.seat_winds[state.actor])]}家`}`);
   for (const pid of [1,2,3]) $(`seat-${pid}`).replaceChildren(person(pid));
   $('me').replaceChildren(person(0));
@@ -904,7 +904,7 @@ $('settings').onclick=()=>{
       <h3 id="ai-settings-heading">AI強度<small id="ai-next-note" hidden>下一局開始套用</small></h3>
       ${state.ai_editable ? '' : '<p>僅房主可調整</p>'}
       <div class="ai-seats-grid">
-      ${seatChoices(state).map(({level,pid,id,wind}) => `<label class="setting-row ai-setting-row"><span class="ai-seat-label"><span class="ai-setting-icon" aria-hidden="true">${botGlyph(level)}</span><span>${escapeHtml(names[pid] || `席位 ${'ABCD'[id]}`)}<small>席位 ${'ABCD'[id]} · ${winds[['E','S','W','N'].indexOf(wind)]}家${(state.room ? state.room.members[pid].human : pid === 0) ? ' · 真人' : ''}</small></span></span><select data-ai-seat="${pid}" aria-label="${escapeHtml(names[pid] || `席位 ${'ABCD'[id]}`)} AI 強度" ${state.ai_editable ? '' : 'disabled'}><option value="standard" ${level === 'standard' ? 'selected' : ''}>標準</option><option value="advanced" ${level === 'advanced' ? 'selected' : ''}>進階</option></select></label>`).join('')}
+      ${seatChoices(state).map(({level,pid,id,wind}) => `<label class="setting-row ai-setting-row"><span class="ai-seat-label"><span class="ai-setting-icon" aria-hidden="true">${botGlyph(level)}</span><span>${escapeHtml(names[pid] || `席位 ${'ABCD'[id]}`)}<small>席位 ${'ABCD'[id]}${wind ? ` · ${winds[['E','S','W','N'].indexOf(wind)]}家` : ''}${(state.room ? state.room.members[pid].human : pid === 0) ? ' · 真人' : ''}</small></span></span><select data-ai-seat="${pid}" aria-label="${escapeHtml(names[pid] || `席位 ${'ABCD'[id]}`)} AI 強度" ${state.ai_editable ? '' : 'disabled'}><option value="standard" ${level === 'standard' ? 'selected' : ''}>標準</option><option value="advanced" ${level === 'advanced' ? 'selected' : ''}>進階</option></select></label>`).join('')}
       </div>
     </section>
     <section class="settings-section" aria-labelledby="play-settings-heading">
@@ -1704,7 +1704,7 @@ function setTableUrl({table, room} = {}) {
 
 const tableReady = (async () => {
   try {
-    const { MahjongTableView } = await import('./table3d.js?v=opener-3');
+    const { MahjongTableView } = await import('./table3d.js?v=opener-4');
     tableView = new MahjongTableView(document.querySelector('.table'), undefined, tileFont);
     tableView.onProject = syncProjection;
     tableView.renderer.shadowMap.enabled = !compact;

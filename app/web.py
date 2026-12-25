@@ -23,6 +23,7 @@ from uuid import uuid4
 from app.web_ai import AdvancedAI, load_advanced_ai
 from app.episode import observation as bot_observation
 from app.web_rooms import RoomRegistry, WebRoom, legal_match, player_name
+from app.web_view import hide_seats
 from app.hand_store import HandStore, PersistentHandRecorder, RecordingError, _now
 from app.ai_history import ADVANCED_STRATEGY, public_ai_failure
 
@@ -106,11 +107,8 @@ class WebTable:
         self.new_table(waiting=waiting)
 
     def new_table(self, *, activate_recording: bool = False, waiting: bool = False,
-                  reset_ai: bool = True, keep_seats: bool = False) -> None:
-        """Start a table with random seats and 1,000 points each; the East seat deals first.
-
-        `keep_seats` deals from the seats already drawn, such as those shown in a room lobby.
-        """
+                  reset_ai: bool = True) -> None:
+        """Start a table with 1,000 points each; seats are drawn when its first hand starts."""
         self.check_recording()
         if self.recording_enabled and getattr(self, 'round', 0) and not self.env.done:
             raise ValueError('本局尚未結束，請先胡牌或流局後再開新對局。')
@@ -125,14 +123,7 @@ class WebTable:
         self.table_id = str(uuid4())
         if activate_recording:
             self.recording_enabled = self.record_store is not None
-        if keep_seats:
-            drawn = self.manager.state
-            self.manager.state = TableState(
-                seat_winds=drawn.seat_winds, seating_order=drawn.seating_order,
-                dealer_pid=drawn.seating_order[0], opener_pid=drawn.opener_pid)
-        else:
-            self.manager = TableManager(self.env.rules, seed=self.env.reset_rng_seed)
-            self.manager.initialize(self.env.rules.n_players)
+        self.manager = TableManager(self.env.rules, seed=self.env.reset_rng_seed)
         self.totals = [1000] * self.env.rules.n_players
         self.round = 0
         if waiting:
@@ -141,7 +132,7 @@ class WebTable:
             self.settlement = None
             self.events = []
             self.env.recorder = None
-            self.manager.start_hand(self.env)  # Show the seats drawn for the first deal.
+            self.env.reset()
         else:
             self.start_hand()
 
@@ -157,6 +148,8 @@ class WebTable:
         self.round += 1
         self.events = []
         self.settlement = None
+        if not self.manager.state.seat_winds:
+            self.manager.initialize(self.env.rules.n_players)
         self.hand_manager_state = asdict(self.manager.state)
         self.hand_manager_rng = self.manager.rng.getstate()
         if self.recording_enabled:
@@ -646,6 +639,7 @@ class WebTable:
                 result['winning_hand'] = sorted(winner.hand) + (
                     [env.win_tile] if env.win_tile is not None else [])
         if self.waiting:
+            hide_seats(result)
             result.update(hand=[], drawn=None, flowers=[], melds=[], remaining=0, actor=None,
                           legal_actions=[], ting_options=[], ting_waits=[])
             result['melds_all'] = [[], [], [], []]

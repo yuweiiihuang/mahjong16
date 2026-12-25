@@ -637,6 +637,8 @@ test('table indicator separates the opener sector from turn lamps after seat cha
   view.updateIndicator(state);
   assert.ok(!fills.includes('#78ab7d'));
   assert.ok(!text.some(t => t.value === '開'));
+  view.updateIndicator({...state, seat_winds:[null,null,null,null], seating_order:[0,1,2,3], opener:null});
+  assert.ok(!text.some(t => ['東','南','西','北'].includes(t.value)), 'no winds before seats are drawn');
   delete state.waiting; delete state.opener;
   view.updateIndicator(state);
   assert.ok(!fills.includes('#78ab7d'));

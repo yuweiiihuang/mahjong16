@@ -174,8 +174,8 @@ export class MahjongTableView {
     const door = doorWinds(state); // green marks the seat whose door wind is East this hand
     angles.forEach((angle, seat) => {
       const pid = order[(ownSeat+seat)%4];
-      const wind = state?.seat_winds[pid] || ['E','S','W','N'][pid];
-      const color = colors[wind];
+      const wind = state ? state.seat_winds[pid] : ['E','S','W','N'][pid]; // null until seats are drawn
+      const color = colors[wind] || '#d1c8b5';
       const active = state && !state.done && state.phase !== 'REACTION' && state.actor === pid;
       const start = angle-Math.PI/4+.045, end = angle+Math.PI/4-.045;
       ctx.shadowColor=color; ctx.shadowBlur=active?18:0;
@@ -187,7 +187,7 @@ export class MahjongTableView {
       ctx.shadowBlur=0; ctx.strokeStyle='#d1c8b5'; ctx.lineWidth=2; ctx.stroke();
       ctx.font=`${active?'700':'500'} 64px ${this.uiFont||'sans-serif'}`;
       ctx.fillStyle=active?'#102d29':'#8a978b';
-      ctx.fillText(labels[wind],256+Math.cos(angle)*184,256+Math.sin(angle)*184);
+      if (wind) ctx.fillText(labels[wind],256+Math.cos(angle)*184,256+Math.sin(angle)*184);
     });
     ctx.fillStyle='#faf6e8';
     ctx.beginPath(); ctx.arc(256,256,120,0,Math.PI*2); ctx.fill();
