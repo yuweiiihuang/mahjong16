@@ -40,9 +40,21 @@ export MAHJONG_GATEWAY_PORT=8003
 uv run --locked python deploy/gateway/configure.py --output "$MAHJONG_GATEWAY_CONFIG" --url "https://$MAHJONG_GATEWAY_HOST" --user friend
 ```
 
+原生 Linux 上，容器以 UID 10001 執行，讀不到剛建立的私有設定。啟動前只開放容器要讀的三個檔案，
+`login.txt` 等其他檔案維持只有你能讀。不要把整個目錄設成所有人可讀。
+
+```sh
+cd "$MAHJONG_GATEWAY_CONFIG"
+sudo chgrp 10001 backend-password.txt configuration.yml users.yml
+chmod 640 backend-password.txt configuration.yml users.yml
+cd -
+```
+
+若用 rootless Docker 或啟用了 UID 映射，改用映射後的主機 GID。Docker Desktop 不需要這一步。
+
 這個 Compose project 使用自己的牌譜卷。要沿用其他部署的牌譜，在第一次啟動前把備份還原進
-這個 project 的空牌譜卷：`web` 啟動時就會建立資料庫，之後的還原會拒絕覆寫。命令說明見
-[備份與還原](docker.md#備份與還原)，這裡沿用同一組 `-p` 與所有 `-f`。全新部署略過這一步。
+這個 project 的空牌譜卷：`web` 啟動時就會建立資料庫，之後的還原會拒絕覆寫。先停掉原本的牌桌再做最後一次備份，步驟見
+[正式改用還原的牌桌](docker.md#正式改用還原的牌桌)，這裡沿用同一組 `-p` 與所有 `-f`。全新部署略過這一步。
 
 ```sh
 docker compose -p mahjong16-gateway -f deploy/gateway/compose.yaml -f deploy/gateway/funnel.yaml run --rm --no-deps -v "/absolute/path/to/hands-backup.sqlite3:/backup/hands.sqlite3:ro" web python -m app.replay backup /var/lib/mahjong16/hands.sqlite3 --db /backup/hands.sqlite3
@@ -56,7 +68,7 @@ docker compose -p mahjong16-gateway -f deploy/gateway/compose.yaml -f deploy/gat
 ```
 
 在本機讀取 `login.txt`，私下交付帳密。初始化會建立私有設定並拒絕覆寫。
-原生 Linux 須確認容器 UID 10001 可讀取掛載的私有設定。`funnel.yaml` 只在
+`funnel.yaml` 只在
 loopback 開放 HTTP，外部 TLS 由 Funnel 提供。帳號輸錯三次會短暫封鎖帳號，封鎖
 以帳號計算。Authelia 重啟後現有 session 會失效。
 [Authelia 帳號封鎖](https://www.authelia.com/configuration/security/regulation/)
