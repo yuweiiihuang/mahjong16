@@ -23,6 +23,7 @@ from uuid import uuid4
 from app.web_ai import AdvancedAI, load_advanced_ai
 from app.episode import observation as bot_observation
 from app.web_rooms import RoomRegistry, WebRoom, legal_match, player_name
+from app.web_view import hide_seats
 from app.hand_store import HandStore, PersistentHandRecorder, RecordingError, _now
 from app.ai_history import ADVANCED_STRATEGY, public_ai_failure
 
@@ -107,7 +108,7 @@ class WebTable:
 
     def new_table(self, *, activate_recording: bool = False, waiting: bool = False,
                   reset_ai: bool = True) -> None:
-        """Start a fresh practice table with fixed initial seats and 1,000 points each."""
+        """Start a table with 1,000 points each; seats are drawn when its first hand starts."""
         self.check_recording()
         if self.recording_enabled and getattr(self, 'round', 0) and not self.env.done:
             raise ValueError('本局尚未結束，請先胡牌或流局後再開新對局。')
@@ -123,9 +124,6 @@ class WebTable:
         if activate_recording:
             self.recording_enabled = self.record_store is not None
         self.manager = TableManager(self.env.rules, seed=self.env.reset_rng_seed)
-        self.manager.state = TableState(
-            seat_winds=['E', 'S', 'W', 'N'], seating_order=[0, 1, 2, 3]
-        )
         self.totals = [1000] * self.env.rules.n_players
         self.round = 0
         if waiting:
@@ -150,6 +148,8 @@ class WebTable:
         self.round += 1
         self.events = []
         self.settlement = None
+        if not self.manager.state.seat_winds:
+            self.manager.initialize(self.env.rules.n_players)
         self.hand_manager_state = asdict(self.manager.state)
         self.hand_manager_rng = self.manager.rng.getstate()
         if self.recording_enabled:
@@ -639,6 +639,7 @@ class WebTable:
                 result['winning_hand'] = sorted(winner.hand) + (
                     [env.win_tile] if env.win_tile is not None else [])
         if self.waiting:
+            hide_seats(result)
             result.update(hand=[], drawn=None, flowers=[], melds=[], remaining=0, actor=None,
                           legal_actions=[], ting_options=[], ting_waits=[])
             result['melds_all'] = [[], [], [], []]
@@ -1289,8 +1290,9 @@ class WebHandler(SimpleHTTPRequestHandler):
                     elif self.path == '/api/start':
                         if not table.waiting:
                             raise ValueError('本桌已開局。')
-                        table.start_hand()
-                        data = table.snapshot()
+                        playback = []
+                        table.start_hand(playback)  # Bots may act before the player.
+                        data = {**table.snapshot(), 'playback': playback}
                     elif self.path == '/api/next':
                         data = table.next_hand()
                     else:

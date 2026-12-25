@@ -4,6 +4,8 @@ import pytest
 from app.web import WebTable
 from tests.helpers.tile_pool import TilePool
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 @pytest.mark.parametrize('seed,win_source,next_dealer,next_streak', [
     pytest.param(0, 'RON', 1, 0, id='non-dealer-ron-rotates-dealer'),

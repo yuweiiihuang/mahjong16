@@ -9,6 +9,8 @@ from app.web import WebTable
 from domain.gameplay.recording import private_state
 from tests.web.test_record_api import call, server
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 def test_home_is_read_only_and_explicit_table_reload_preserves_the_deal(tmp_path):
     with server(tmp_path / 'hands.sqlite3', waiting=True) as (address, handler, store):

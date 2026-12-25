@@ -12,7 +12,7 @@ import unicodedata
 from uuid import uuid4
 from typing import TYPE_CHECKING, Callable
 from app.hand_store import RecordingError
-from app.web_view import relative_snapshot
+from app.web_view import hide_seats, relative_snapshot
 
 if TYPE_CHECKING:
     from app.hand_store import HandStore
@@ -196,6 +196,7 @@ class WebRoom:
             state['legal_actions'] = []
             state['ting_options'] = []
         if not self.started:
+            hide_seats(state)
             state.update(hand=[], drawn=None, flowers=[], melds=[], remaining=0, actor=None)
             state['melds_all'] = [[], [], [], []]
             state['rivers'] = [[], [], [], []]

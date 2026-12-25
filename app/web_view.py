@@ -41,3 +41,8 @@ def relative_snapshot(state: dict, viewer: int) -> dict:
     # Engine aggregate counts may include concealed kongs; never send them online.
     state.pop('live_public', None)
     return state
+
+
+def hide_seats(state: dict) -> None:
+    """Drop the placeholder seating before a table starts; players sit in index order until then."""
+    state.update(seat_winds=[None] * 4, seating_order=[0, 1, 2, 3], dealer=None, opener=None)

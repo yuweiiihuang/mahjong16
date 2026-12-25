@@ -15,6 +15,8 @@ import pytest
 from app.web import WebHandler, WebTable, login_target
 from app.web_rooms import RoomRegistry, WebRoom
 
+pytestmark = pytest.mark.usefixtures('seats_in_order')
+
 
 @pytest.fixture
 def room(monkeypatch):
