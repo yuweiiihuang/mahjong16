@@ -2,15 +2,49 @@
 
 ![雙紅紅中與 mahjong16 字標](docs/brand-lockup.svg)
 
-mahjong16 是可以自己架設的台灣 16 張麻將網頁牌桌。單人練習時有三位電腦玩家陪打。
-跟朋友玩就開房分享網址，每桌最多四位真人，空位由電腦補上。牌桌會保存對局，
-下次可以回到瀏覽器繼續打，也能重播已完成的牌局。
+mahjong16 是可自行架設的台灣 16 張麻將網頁牌桌，單人可與三位電腦玩家對局，多人可透過網址邀請，
+每桌最多四人，空位由電腦補上。
+
+![單人練習的牌桌畫面](docs/table.webp)
+
+- **網頁牌桌**：支援單人練習與多人連線，自動保存牌局。
+- **規則引擎**：牌桌與電腦玩家共用，可透過 Python 獨立執行，用於麻將 AI 研究。
+- **存取控管**：以 Docker 部署時使用共用通行碼，可選用個人帳號登入。
+
+## 目錄
 
 - [快速開始](#快速開始)
 - [自行部署](docs/docker.md)
 - [文件索引](docs/README.md)
 
 ## 快速開始
+
+### 用 Docker 架設
+
+安裝 Docker 後，下載設定檔。
+
+```sh
+git clone --branch v0.2.0 https://github.com/yuweiiihuang/mahjong16.git
+cd mahjong16
+```
+
+在專案目錄外建立一個文字檔，寫入一行至少 16 字元的通行碼。
+接著在專案目錄建立 `.env`，填入該檔案的絕對路徑。
+
+```dotenv
+MAHJONG_PASSWORD_FILE="/absolute/path/to/access-password.txt"
+MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.2.0
+```
+
+```sh
+docker compose pull web
+docker compose up -d --no-build --wait web
+```
+
+啟動後，在本機開啟 [http://localhost:8000](http://localhost:8000) 並輸入通行碼。
+原生 Linux 須先設定通行碼檔的讀取權限，見 [Docker 牌桌指南](docs/docker.md#安裝與啟動)。
+
+### 直接用 Python 執行
 
 安裝 Python 3.13+ 和 `uv` 後，到專案根目錄執行下面兩行。
 
@@ -19,21 +53,20 @@ uv sync --locked
 uv run --locked python -m app.web --port 8000
 ```
 
-在這台電腦開啟 [http://127.0.0.1:8000](http://127.0.0.1:8000) 就能直接進桌。
-這樣啟動的牌桌只接受本機連線。
+啟動後，在本機開啟 [http://127.0.0.1:8000](http://127.0.0.1:8000)。此方式不需通行碼，只接受本機連線。
 
 ## 自行部署
 
-部署時先準備全站通行碼，把私有牌譜資料庫放在持久化資料卷。通行碼檔案放在專案與網頁目錄之外，
-只讓服務帳號讀取。用 Compose 下載固定版本或自行建置、啟動牌桌、更新或回復版本、備份和還原牌譜的步驟都在
-[Docker 牌桌指南](docs/docker.md)。
+版本選擇、更新與回復，以及牌譜的備份與還原，見 [Docker 牌桌指南](docs/docker.md)。
+通行碼檔應只允許服務帳號讀取，牌譜資料庫應存放於持久化資料卷。
 
 分享牌桌給外部使用者時，請用 HTTPS 並啟用存取驗證。如果想讓朋友用各自的帳號登入，
 可以設定可信閘道。步驟見 [Pocket ID／Passkey 部署指南](docs/pocket-id.md)。
 
 伺服器預設把私有牌譜存到 `data/hands.sqlite3`，也可以用 `--record-db` 指定位置。
 每個服務實例各用一份資料庫。伺服器重啟後，同一引擎版本的牌局可從網頁的牌局紀錄續局。
-引擎換版後，舊牌譜可能無法續局。
+引擎換版後，舊牌譜可能無法續局。多人房間超過一小時未活動即關閉，
+之後僅可查閱紀錄，無法續局。
 
 完整牌譜有暗牌和牌牆，只供管理者離線存取。執行 `python -m app.replay --help` 可查看如何查詢、
 備份、離線驗證和匯出。詳見 [牌譜保存、續局與重播](docs/hand-recording.md)。
@@ -47,7 +80,8 @@ uv run --locked python -m app.web --port 8000
 並依牌局進度更新莊家和圈風。電腦上可直接玩，手機請橫放。瀏覽器須支援 WebGL。
 開房及連線方式見 [多人連線](docs/multiplayer.md)。
 
-共用引擎負責規則、反應判定和計分。花牌、殘牌張數（固定或一槓一）、座次和計分都可透過場規設定。
+共用引擎負責規則、反應判定和計分。網頁牌桌固定使用預設場規。
+透過 Python 呼叫引擎時，可另行設定花牌、殘牌張數（固定或一槓一）、座次和計分，見[下一節](#開發與無介面引擎)。
 結算以引擎和現行設定檔為準。台數說明見 [台灣麻將台數參考](docs/台灣麻將台數計算表.md)。
 
 ## 開發與無介面引擎
@@ -72,6 +106,7 @@ observation = episode.current()
 
 用 `Ruleset.rule_profile` 選擇 `configs/rules/profiles/` 裡的場規，預設是 `common`。
 計分表在 `configs/scoring/profiles/`。要用自己的表，可用 `Ruleset.scoring_overrides_path` 指定。
+找不到檔案、JSON 格式錯誤或有不認得的項目時會報錯，不會改用預設值。
 修改計分時請補上對應的回歸測試。
 
 ```bash
@@ -92,4 +127,5 @@ Three.js、SortableJS、牌面字型和維基教科書內容各有自己的授�
 
 一般問題請開 GitHub issue，附上程式版本、重現命令或步驟，以及預期和實際的結果。
 如果是瀏覽器問題，也請附上裝置和版本。送出前請移除通行碼、Cookie 和私有牌譜。
-安全性問題請不要在 issue 寫出細節，先開一則 issue 請維護者聯絡你。
+安全性問題請透過 GitHub 的[私下回報表單](https://github.com/yuweiiihuang/mahjong16/security/advisories/new)提交，
+內容僅回報者與維護者可見，請勿張貼於公開的 issue。
