@@ -2,7 +2,7 @@
 
 The script orchestrates repeated headless matches between a roster of agents
 and reports aggregated standings.  Agents can be referenced by built‑in alias
-(`auto`, `greedy`, `random`, `rulebot`) or by an import path in the form
+(`auto`, `greedy`, `neural`, `random`, `rulebot`) or by an import path in the form
 ``package.module:ClassOrFactory``.  Each match draws four participants, plays a fixed number of hands, and accumulates points
 using the standard scoring pipeline from :mod:`domain.scoring`.
 
@@ -40,6 +40,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.episode import observation
 from app.table import TableManager
 from domain import Mahjong16Env, Ruleset
 from domain.scoring.engine import compute_payments, score_with_breakdown
@@ -151,6 +152,7 @@ def builtin_factories() -> Mapping[str, StrategyFactory]:
     if _BUILTIN_FACTORIES is None:
         from bots import AutoStrategy
         from bots.greedy import GreedyBotStrategy
+        from bots.neural import NeuralStrategy
         from bots.random_bot import RandomBot
         from bots.rulebot import RuleBot
 
@@ -158,6 +160,7 @@ def builtin_factories() -> Mapping[str, StrategyFactory]:
             "auto": lambda seed=None: AutoStrategy(),
             "greedy": lambda seed=None: GreedyBotStrategy(),
             "greedybot": lambda seed=None: GreedyBotStrategy(),
+            "neural": lambda seed=None: NeuralStrategy(),
             "random": lambda seed=None: RandomBot(seed=seed),
             "randombot": lambda seed=None: RandomBot(seed=seed),
             "rulebot": lambda seed=None: RuleBot(),
@@ -275,7 +278,7 @@ def play_match(
             pid = obs.get("player")
             if not isinstance(pid, int):  # pragma: no cover - defensive
                 raise RuntimeError("Observation missing player identifier")
-            action = strategies[pid].choose(obs)
+            action = strategies[pid].choose(observation(env, pid))
             obs, _rew, done, _info = env.step(action)
             step_guard += 1
             if step_guard > 4000:
