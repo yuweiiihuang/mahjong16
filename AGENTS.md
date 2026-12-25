@@ -22,7 +22,7 @@
 - Follow PEP 8, 4-space indentation, and a 100-character line limit. Give public APIs type hints and docstrings explaining rule decisions; pass explicit context instead of relying on globals.
 - Place Python tests in the corresponding `tests/` subdirectory and Web JavaScript tests in `tests/web/`. Cover new runtime behavior and changes to scoring tables or rule toggles with regression cases.
 - Describe only current rules and usage in maintained docs and code comments, not what changed or was
-  removed. Put history in `CHANGELOG.md`, commits, or PRs. Keep upgrade limits that still apply.
+  removed. Keep upgrade limits that still apply.
 - Use deterministic fixtures and seeds passed to `Mahjong16Env`, table managers, or bots; cover success, failure, and dead-wall cases where relevant.
 
 ## Task-Specific References
@@ -37,8 +37,8 @@
   [iPhone landscape checks](tests/web/README.md#iphone-橫向牌桌驗收).
 
 ## Commits & Pull Requests
-- Use narrowly scoped Conventional Commits. Describe the resulting behavior, validation, and any
-  required commands or migrations in PRs. Include test results for scoring changes.
+- Use narrowly scoped Conventional Commits. Fill in `.github/pull_request_template.md` for
+  readers who did not follow the discussion. Include test results for scoring changes.
 - When a visual or interaction change benefits from a demonstration, include a screenshot, a short
   recording, or a preview that reviewers can open.
 
