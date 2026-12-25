@@ -3,13 +3,13 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from domain.gameplay.game_env import MahjongEnvironment
+from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import _turn_action, replay_hand
 
 SOURCES = ('human', 'bot', 'auto_pass', 'auto_ting', 'unknown')
 
 
-def player_observation(env: MahjongEnvironment, pid: int) -> dict:
+def player_observation(env: Mahjong16Env, pid: int) -> dict:
     """Whitelist decision-time information; mask other seats' concealed kong identities."""
     raw = env._obs(pid)
     observation = {key: deepcopy(raw[key]) for key in (
@@ -67,8 +67,8 @@ def decision_samples(document: dict, *, source: str = 'human',
     else:
         contexts = [{'source': 'unknown', 'player_id': None} for _ in steps]
 
-    # Reuse the verified replay initializer without changing domain fingerprints or
-    # duplicating wall/deal reconstruction. The empty prefix is a valid private record.
+    # Reuse the verified replay initializer without duplicating wall/deal reconstruction.
+    # The empty prefix is a valid private record.
     env = replay_hand({**document, 'steps': [], 'status': 'incomplete',
                        'settlement': None, 'final_hash': steps[0]['before_hash']})
     samples = []
@@ -83,6 +83,7 @@ def decision_samples(document: dict, *, source: str = 'human',
                               if env.phase == 'TURN' else candidate == step['action']))
             samples.append({
                 'dataset_version': 1, 'hand_id': document['hand_id'],
+                'rules_version': document['rules_version'],
                 'engine_version': document['engine_version'],
                 'hand_format_version': document['format_version'],
                 'table_id': metadata.get('table_id'), 'seq': step['seq'], 'pid': pid,

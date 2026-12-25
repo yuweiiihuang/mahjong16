@@ -27,7 +27,7 @@ from app.hand_store import HandStore, PersistentHandRecorder, RecordingError, _n
 from app.ai_history import ADVANCED_STRATEGY, public_ai_failure
 
 from domain.gameplay.game_env import Mahjong16Env
-from domain.gameplay.recording import engine_version, replay_hand
+from domain.gameplay.recording import replay_hand
 from domain.rules.ruleset import Ruleset
 from bots.greedy import GreedyBotStrategy
 from app.table import TableManager, TableState
@@ -197,12 +197,20 @@ class WebTable:
     @classmethod
     def restore(cls, document: dict, store: HandStore, *,
                 ai_service: AdvancedAI | None = None) -> WebTable:
-        """Verify a durable prefix before restoring it; never reapply settled payments."""
+        """Verify a durable prefix before restoring it; never reapply settled payments.
+
+        A hand that replays to another result is refused until the server restarts, so its
+        player can still open a new table.
+        """
         metadata = deepcopy(document['metadata'])
         recovery = metadata.get('recovery', {})
         if recovery.get('version') != 1:
             raise ValueError('這份舊牌譜不含續局資訊，只能查看紀錄。')
-        env = replay_hand(document)
+        try:
+            env = replay_hand(document)
+        except ValueError as error:
+            store.failed_replays.add(document['hand_id'])
+            raise ValueError('重新核對這局的結果與紀錄不符，無法續局。') from error
         # Replay uses a fixed-wall subclass; resumed future hands must shuffle normally.
         env.__class__ = Mahjong16Env
         env.reset_rng_seed = document['seed']
@@ -237,6 +245,7 @@ class WebTable:
             expected = [a + b for a, b in zip(table.totals, document['settlement']['payments'])]
             if (not settlement or metadata.get('totals_after') != expected or
                     settlement['payments'] != document['settlement']['payments']):
+                store.failed_replays.add(document['hand_id'])
                 raise ValueError('牌桌結算紀錄不一致，無法續局。')
             table.totals = expected
             table.settlement = settlement
@@ -919,8 +928,11 @@ class WebHandler(SimpleHTTPRequestHandler):
                     if not documents or not can_resume(
                             documents[0], self.record_store, self.player_id):
                         raise PracticeRecoveryBlocked()
-                    current = WebTable.restore(documents[0], self.record_store,
-                                               ai_service=self.ai_service)
+                    try:
+                        current = WebTable.restore(documents[0], self.record_store,
+                                                   ai_service=self.ai_service)
+                    except ValueError as error:
+                        raise PracticeRecoveryBlocked() from error
                 else:
                     current = WebTable(record_store=self.record_store,
                                        player_id=self.player_id, waiting=True,
@@ -938,9 +950,7 @@ class WebHandler(SimpleHTTPRequestHandler):
         """Offer only compatible heads with a retained practice seat."""
         from app.web_records import head_is_resumable
 
-        heads = self.practice_heads()
-        version = engine_version()
-        return [head for head in reversed(heads) if head_is_resumable(head, version)]
+        return [head for head in reversed(self.practice_heads()) if head_is_resumable(head)]
 
     def home(self, sid: str) -> dict:
         """Read entry choices without restoring a game or touching a room seat."""

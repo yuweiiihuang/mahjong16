@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 from app.training_export import player_observation
-from domain.gameplay.game_env import MahjongEnvironment
+from domain.gameplay.game_env import Mahjong16Env
 from domain.rules.ruleset import Ruleset
 from domain.scoring.engine import compute_payments
 from domain.scoring.lookup import load_scoring_assets
 from domain.scoring.score_types import ScoringContext
 
 
-def observation(env: MahjongEnvironment, pid: int) -> dict:
+def observation(env: Mahjong16Env, pid: int) -> dict:
     """Adapt the established private-information filter for the existing Greedy bot."""
     obs = player_observation(env, pid)
     obs["melds_all"] = [player["melds"] for player in obs["players"]]
@@ -24,7 +24,7 @@ class HandEpisode:
         self.rules = rules or Ruleset()
         if self.rules.n_players != 4 or max_steps <= 0:
             raise ValueError("HandEpisode requires four players and a positive step limit")
-        self.env = MahjongEnvironment(self.rules, seed=seed)
+        self.env = Mahjong16Env(self.rules, seed=seed)
         self.table = load_scoring_assets(
             self.rules.scoring_profile, self.rules.scoring_overrides_path)
         self.max_steps = max_steps

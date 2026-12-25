@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from .recording import HandRecorder
 
 
-class MahjongEnvironment(TableSetupMixin, ReactionMixin, TurnLoopMixin):
+class Mahjong16Env(TableSetupMixin, ReactionMixin, TurnLoopMixin):
     """Taiwan 16-tile Mahjong single-table environment."""
 
     def __init__(
@@ -148,6 +148,4 @@ class MahjongEnvironment(TableSetupMixin, ReactionMixin, TurnLoopMixin):
             self._public_live_decrement(int(tile))
 
 
-Mahjong16Env = MahjongEnvironment
-
-__all__ = ["MahjongEnvironment", "Mahjong16Env"]
+__all__ = ["Mahjong16Env"]

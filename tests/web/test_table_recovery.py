@@ -120,7 +120,7 @@ def test_restore_rejects_incompatible_or_corrupt_records(tmp_path):
     try:
         table = WebTable(7, record_store=store)
         original = document(store, table)
-        for field in ('engine_version', 'final_hash'):
+        for field in ('rules_version', 'final_hash'):
             broken = deepcopy(original)
             broken[field] = 'wrong'
             with pytest.raises(ValueError):
@@ -129,6 +129,46 @@ def test_restore_rejects_incompatible_or_corrupt_records(tmp_path):
         old['metadata'].pop('recovery')
         with pytest.raises(ValueError, match='續局資訊'):
             WebTable.restore(old, store)
+    finally:
+        store.close()
+
+
+def test_hand_from_another_build_resumes_unless_its_replay_differs(tmp_path):
+    from app.web_records import can_resume, session_summary
+
+    path = tmp_path / 'hands.sqlite3'
+    store = HandStore(path)
+
+    def status():
+        head, = store.session_hands(player_id, heads=True)
+        summary = session_summary(head)
+        record, = store.player_records(player_id)
+        assert can_resume(record, store, player_id) == summary['resumable']
+        return record, summary['resumable'], summary['incompatible']
+
+    try:
+        table = WebTable(7, record_store=store)
+        player_id = table.record_players[0]['player_id']
+        saved = {**table.env.recorder.document(), 'engine_version': 'another build'}
+        store.save(saved, table.env.recorder.metadata)
+        record, *state = status()
+        assert state == [True, False]
+        restored = WebTable.restore(record, store)
+        restored.act(restored.env.legal_actions(0)[0])
+        assert status()[1]
+
+        store.save({**saved, 'final_hash': 'other result'}, table.env.recorder.metadata)
+        record, *state = status()
+        assert state == [True, False]
+        with pytest.raises(ValueError, match='不符'):
+            WebTable.restore(record, store)
+        assert status()[1:] == (False, True)
+        assert status()[0] == record
+    finally:
+        store.close()
+    store = HandStore(path)  # A corrected build gets another chance to verify the hand.
+    try:
+        assert status()[1:] == (True, False)
     finally:
         store.close()
 

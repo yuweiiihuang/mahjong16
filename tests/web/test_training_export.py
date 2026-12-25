@@ -139,7 +139,7 @@ def test_dataset_cli_sqlite_and_invalid_input_leave_no_output(tmp_path, monkeypa
         document = stored_hand(store.path, table.env.recorder.records[-1]['hand_id'])
     finally:
         store.close()
-    document['engine_version'] = 'incompatible'
+    document['rules_version'] = 'incompatible'
     record = tmp_path / 'corrupt.json'
     record.write_text(json.dumps(document))
     target = tmp_path / 'rejected.jsonl'

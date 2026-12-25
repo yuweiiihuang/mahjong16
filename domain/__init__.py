@@ -1,7 +1,7 @@
 """Domain-level API for Mahjong16 gameplay primitives."""
 from __future__ import annotations
 
-from .gameplay.game_env import MahjongEnvironment, Mahjong16Env
+from .gameplay.game_env import Mahjong16Env
 from .rules.ruleset import Ruleset, load_rule_profile
 from .tiles import (
     Tile,
@@ -17,7 +17,6 @@ from .tiles import (
 )
 
 __all__ = [
-    "MahjongEnvironment",
     "Mahjong16Env",
     "Ruleset",
     "load_rule_profile",
