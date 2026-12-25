@@ -772,9 +772,11 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
       details.className = 'result-scoring';
       if (pid === winner && expandable) details.open = true;
       const summary = document.createElement(expandable ? 'summary' : 'span');
-      const streak = snapshot.dealer_streak || 0;
-      summary.textContent = pid === winner ? `胡牌 ${result.tai} 台`
-        : `莊・連 ${streak}　${result.payments[pid] < 0 ? `加 ${2 * streak + 1} 台` : '本局未收付'}`;
+      const streak = snapshot.dealer_streak || 0, cap = result.tai_cap ?? Infinity;
+      const counted = Math.min(result.tai, cap);
+      const dealerTai = Math.min(result.tai + 2 * streak + 1, cap) - counted;
+      summary.textContent = pid === winner ? `胡牌 ${result.tai} 台${counted < result.tai ? `，上限 ${cap} 台` : ''}`
+        : `莊・連 ${streak}　${result.payments[pid] < 0 ? `加 ${dealerTai} 台` : '本局未收付'}`;
       details.append(summary);
       const addScore = (label, value) => {
         const row = document.createElement('div'); row.className = 'score-row';
@@ -785,10 +787,10 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
       if (pid === winner && expandable) {
         for (const item of result.breakdown) addScore(item.label, `${item.points} 台`);
       } else if (result.payments[pid] < 0) {
-        const basic = result.base_points + result.tai * result.tai_points;
+        const basic = result.base_points + counted * result.tai_points;
         const payment = -result.payments[pid];
         addScore('基本收付', `${basic}`);
-        addScore(`莊家加台　${2 * streak + 1} × ${result.tai_points}`, `${payment - basic}`);
+        addScore(`莊家加台　${dealerTai} × ${result.tai_points}`, `${payment - basic}`);
         addScore(`付給 ${playerNames[winner]}`, `${payment}`);
       }
       card.append(details);

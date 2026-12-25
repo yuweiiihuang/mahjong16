@@ -391,7 +391,7 @@ class WebTable:
             'tai': rewards[self.env.winner] if self.env.winner is not None else 0,
             'breakdown': breakdown.get(self.env.winner, []),
             'payments': payments, 'base_points': self.env.rules.base_points,
-            'tai_points': self.env.rules.tai_points,
+            'tai_points': self.env.rules.tai_points, 'tai_cap': self.env.rules.tai_cap,
             'payer': self.env.turn_at_win if self.env.win_source == 'RON' else None,
             'flower_win_type': self.env.flower_win_type,
         }

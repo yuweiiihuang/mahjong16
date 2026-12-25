@@ -5,8 +5,6 @@ import mahjong16_engine
 
 from .score_types import ScoringContext
 
-_WIND_FLOWER_AWARDS = ("zheng_hua", "hua_gang", "quan_feng_ke", "men_feng_ke")
-
 
 def _win_kind(ctx: ScoringContext) -> str:
     if ctx.flower_win_type:
@@ -19,7 +17,8 @@ def _win_kind(ctx: ScoringContext) -> str:
 def score_with_breakdown(ctx: ScoringContext) -> tuple[List[int], Dict[int, List[Dict[str, Any]]]]:
     """Calculate per-player rewards and a labeled breakdown for the winner.
 
-    The Rust engine decides which awards a hand earns; the table supplies the tai for each.
+    The Rust engine decides which awards a hand earns. The table supplies the tai for each, unless
+    the rules' `award_tai` replaces it.
     Raises ValueError when the winner's tiles are not a winning hand.
     """
     n_players = ctx.rules.n_players
@@ -29,7 +28,6 @@ def score_with_breakdown(ctx: ScoringContext) -> tuple[List[int], Dict[int, List
     if winner is None:
         return rewards, breakdown
 
-    off = () if ctx.rules.enable_wind_flower_scoring else _WIND_FLOWER_AWARDS
     player = ctx.players[winner]
     reserved = ctx.rules.dead_wall_base
     if ctx.rules.dead_wall_mode == "gang_plus_one":
@@ -38,7 +36,8 @@ def score_with_breakdown(ctx: ScoringContext) -> tuple[List[int], Dict[int, List
     if player.ting_declared_at is not None:
         ready = (player.ting_from_deal, player.ting_declared_at, player.ting_declared_calls)
     items = mahjong16_engine.score_hand(
-        [0 if key in off else ctx.table.get(key) for key in mahjong16_engine.AWARDS],
+        mahjong16_engine.award_values(ctx.table.values, ctx.rules.award_tai,
+                                      ctx.rules.enable_wind_flower_scoring),
         win=_win_kind(ctx),
         hand=player.hand,
         tile=None if ctx.flower_win_type else ctx.win_tile,
@@ -71,69 +70,24 @@ def compute_payments(
     rewards: List[int] | None = None,
     breakdown: Dict[int, List[Dict[str, Any]]] | None = None,
 ) -> tuple[List[int], Dict[int, List[Dict[str, Any]]]]:
-    """Return net chip movement per player under the Taiwan 16-tile payout rule."""
+    """Return net chip movement per player under the Taiwan 16-tile payout rule.
 
+    The rules' `tai_cap` limits each payment. The breakdown keeps every award the hand earned.
+    """
     if rewards is None or breakdown is None:
         rewards, breakdown = score_with_breakdown(ctx)
-    else:
-        rewards = list(rewards)
-        breakdown = {pid: list(items) for pid, items in breakdown.items()}
-    n_players = ctx.rules.n_players
-    payments = [0] * n_players
-    winner = ctx.winner
-    if winner is None:
-        return payments, breakdown
-
-    try:
-        base_points_int = int(base_points)
-    except Exception:
-        base_points_int = 0
-    try:
-        tai_points_int = int(tai_points)
-    except Exception:
-        tai_points_int = 0
-
-    base_tai = int(rewards[winner]) if winner < len(rewards) else 0
-
-    dealer_pid = getattr(ctx, "dealer_pid", None)
-    try:
-        dealer_streak = max(0, int(getattr(ctx, "dealer_streak", 0) or 0))
-    except Exception:
-        dealer_streak = 0
-
-    dealer_bonus_for_payer = 0
-    if dealer_pid is not None:
-        try:
-            dealer_bonus_for_payer = max(0, 2 * dealer_streak + 1)
-        except Exception:
-            dealer_bonus_for_payer = 0
-
-    def extra_tai_for(opponent_pid: int) -> int:
-        if dealer_pid is None:
-            return 0
-        if winner == dealer_pid:
-            return 0
-        if opponent_pid == dealer_pid:
-            return dealer_bonus_for_payer
-        return 0
-
-    def payout_for(opponent_pid: int) -> int:
-        total_tai = base_tai + extra_tai_for(opponent_pid)
-        return base_points_int + total_tai * tai_points_int
-
-    source = (ctx.win_source or "").upper()
-    if source in ("TSUMO", "ZIMO"):
-        for pid in range(n_players):
-            if pid == winner:
-                continue
-            amount = payout_for(pid)
-            payments[winner] += amount
-            payments[pid] -= amount
-    else:
-        payer = getattr(ctx, "turn_at_win", None)
-        if isinstance(payer, int) and 0 <= payer < n_players:
-            amount = payout_for(payer)
-            payments[winner] += amount
-            payments[payer] -= amount
-
+    if ctx.winner is None:
+        return [0] * ctx.rules.n_players, breakdown
+    if ctx.win_source != "TSUMO" and ctx.turn_at_win is None:
+        raise ValueError("A win from another seat needs the seat that pays.")
+    payments = mahjong16_engine.settle_win(
+        winner=ctx.winner,
+        payer=None if ctx.win_source == "TSUMO" else ctx.turn_at_win,
+        dealer=ctx.dealer_pid,
+        dealer_streak=ctx.dealer_streak,
+        tai=rewards[ctx.winner],
+        base_points=base_points,
+        tai_points=tai_points,
+        tai_cap=ctx.rules.tai_cap,
+    )
     return payments, breakdown

@@ -77,7 +77,7 @@ def test_resumed_scoring_uses_the_table_captured_at_each_deal(tmp_path, monkeypa
         saved = document(store, table)
         before = list(table.totals)
         original = saved['scoring']['values']
-        updated = {key: value + 1 for key, value in original.items()}
+        updated = {key: value + (key != 'dealer') for key, value in original.items()}
         path = tmp_path / 'updated.json'
         path.write_text(json.dumps(updated), encoding='utf-8')
         monkeypatch.setenv('MAHJONG16_SCORING_JSON', str(path))

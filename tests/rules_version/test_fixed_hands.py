@@ -47,6 +47,7 @@ def test_fixed_hands_cover_the_main_play_and_scoring_paths():
         "dealer wins", "dealer loses", "include_flowers", "dead_wall_mode", "dead_wall_base",
         "allow_hu", "allow_upstream_gang", "allow_immediate_kakan_after_pong",
         "allow_same_tile_discard_after_chi", "enable_flower_wins", "enable_wind_flower_scoring",
+        "tai_cap", "award_tai",
         *(f"award:{key}" for key in mahjong16_engine.AWARDS),
     }
     assert required - found == set()

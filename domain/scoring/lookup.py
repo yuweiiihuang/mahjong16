@@ -4,7 +4,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from mahjong16_engine import AWARDS
+import mahjong16_engine
 
 from .score_types import ScoringTable
 
@@ -31,7 +31,8 @@ def load_scoring_assets(profile_name: str, override_path: str | None = None) -> 
     Raises:
       FileNotFoundError: When the requested file or profile does not exist.
       ValueError: When the file is not valid JSON, has no table for the profile, or
-        has a scoring key without a label or an award the engine does not have.
+        has a scoring key without a label, an award the engine does not have or a value that
+        is not a whole number of tai.
     """
     path_str = override_path or os.environ.get("MAHJONG16_SCORING_JSON")
     if path_str:
@@ -52,10 +53,7 @@ def load_scoring_assets(profile_name: str, override_path: str | None = None) -> 
     if not isinstance(table, dict):
         raise ValueError(f"{path} has no scoring table for profile '{profile_name}'.")
     resolved = _resolve_labels(profile_name, table, labels)
-    unknown = sorted(set(table) - set(AWARDS))
-    if unknown:
-        raise ValueError(f"{path} has unknown awards: {', '.join(unknown)}")
-    return ScoringTable(values=table, labels=resolved)
+    return ScoringTable(values=mahjong16_engine.check_tai(str(path), table), labels=resolved)
 
 
 def _read_json(path: Path) -> object:
@@ -85,7 +83,7 @@ def _extract_table_and_labels(data: object, profile_name: str):
             direct = data.get(profile_name)
             if isinstance(direct, dict):
                 table = direct
-        if table is None and data and all(isinstance(v, (int, float)) for v in data.values()):
+        if table is None and data and not any(isinstance(v, dict) for v in data.values()):
             table = data
         labels_candidate = data.get("labels")
         if isinstance(labels_candidate, dict):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 import json
 from pathlib import Path
 
@@ -62,7 +63,7 @@ def test_ruleset_overrides_profile_values() -> None:
 def test_copied_custom_profile_applies_with_its_comment(profiles: Path) -> None:
     custom = json.loads((PROFILES / "custom.json").read_text(encoding="utf-8"))
     assert "_comment" in custom
-    custom.update(include_flowers=False, dead_wall_base=20)
+    custom.update(include_flowers=False, enable_flower_wins=False, dead_wall_base=20)
     (profiles / "house.json").write_text(json.dumps(custom), encoding="utf-8")
 
     assert "_comment" not in load_rule_profile("house")
@@ -88,6 +89,12 @@ def test_missing_profile_is_not_replaced_by_common(profiles: Path) -> None:
     ('{"dead_wall_base": "十六"}', "dead_wall_base must be a whole number"),
     ('{"dead_wall_base": 16.5}', "dead_wall_base must be a whole number"),
     ('{"dead_wall_base": -1}', "dead_wall_base must be a whole number"),
+    ('{"n_players": 4}', "unknown settings: n_players"),
+    ('{"tai_cap": 0}', "tai_cap must be a whole number from 1"),
+    ('{"award_tai": {"ping": 3}}', "award_tai has unknown awards: ping"),
+    ('{"award_tai": {"ping_hu": "三"}}', "award_tai: ping_hu must be a whole number"),
+    ('{"award_tai": {"dealer": 2}}', "award_tai: dealer must be 1"),
+    ('{"include_flowers": false, "enable_flower_wins": true}', "there are no flowers"),
 ])
 def test_broken_profile_is_reported(profiles: Path, content: str, message: str) -> None:
     (profiles / "house.json").write_text(content, encoding="utf-8")
@@ -100,6 +107,15 @@ def test_broken_profile_is_reported(profiles: Path, content: str, message: str) 
     {"enable_wind_flower_scoring": []},
     {"dead_wall_mode": "none"},
     {"dead_wall_base": True},
+    {"dead_wall_base": 80},
+    {"dead_wall_base": 72, "include_flowers": False},
+    {"n_players": 3},
+    {"allow_chi": "maybe"},
+    {"base_points": -100},
+    {"tai_points": 20.5},
+    {"tai_cap": "many"},
+    {"enable_flower_wins": True, "include_flowers": False},
+    {"enable_flower_wins": True, "rule_profile": "no_flowers"},
 ])
 def test_unusable_argument_is_reported(settings: dict) -> None:
     with pytest.raises(ValueError, match=next(iter(settings))):
@@ -115,3 +131,29 @@ def test_written_out_values_and_nulls_keep_their_meaning(profiles: Path) -> None
     assert rules.include_flowers is False and rules.enable_flower_wins is False
     assert rules.enable_wind_flower_scoring is True
     assert (rules.dead_wall_mode, rules.dead_wall_base) == ("gang_plus_one", 20)
+
+
+def test_leaving_flowers_out_turns_flower_wins_off() -> None:
+    assert Ruleset(include_flowers=False).enable_flower_wins is False
+    rules = Ruleset(rule_profile="no_flowers")
+    assert (rules.include_flowers, rules.enable_flower_wins) == (False, False)
+    assert rules.dead_wall_base == Ruleset().dead_wall_base
+
+
+def test_profile_sets_claim_limits_stakes_and_tai(profiles: Path) -> None:
+    house = {"allow_upstream_gang": True, "base_points": 50, "tai_cap": 16,
+             "award_tai": {"ping_hu": 3}}
+    (profiles / "house.json").write_text(json.dumps(house), encoding="utf-8")
+    rules = Ruleset(rule_profile="house")
+    assert {name: getattr(rules, name) for name in house} == house
+    assert rules.allow_immediate_kakan_after_pong is False
+    assert Ruleset(rule_profile="house", allow_upstream_gang=False).allow_upstream_gang is False
+
+
+def test_resolved_rules_rebuild_without_the_profile(profiles: Path) -> None:
+    (profiles / "common.json").write_text("{}", encoding="utf-8")
+    rules = Ruleset(tai_cap=16, award_tai={"ping_hu": 3}, include_flowers=False)
+    (profiles / "common.json").unlink()
+    assert Ruleset.from_resolved(asdict(rules)) == rules
+    with pytest.raises(ValueError, match="unusable"):
+        Ruleset.from_resolved({**asdict(rules), "base_points": None})

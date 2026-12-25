@@ -1,5 +1,5 @@
 {
-"about": "One winning hand per case, with the answer worked out from the rules rather than copied from an engine. Tiles: 1W-9W 萬, 1D-9D 筒, 1B-9B 條, E S W N winds, C F P 中發白, F1-F8 春夏秋冬梅蘭竹菊. items maps each award to its total tai; the dealer's 2N+1 shows only in payments.",
+"about": "One winning hand per case, with the answer worked out from the rules rather than copied from an engine. Tiles: 1W-9W 萬, 1D-9D 筒, 1B-9B 條, E S W N winds, C F P 中發白, F1-F8 春夏秋冬梅蘭竹菊. items maps each award to its total tai; the dealer's 2N+1 shows only in payments. cap is the most tai one payment may count, and tai_by_award replaces single awards.",
 "defaults": {"winner": 1, "dealer": 0, "streak": 0, "round": "E", "winds": ["E", "S", "W", "N"], "melds": [], "flowers": "", "base": 100, "tai": 20, "win": "ron", "payer": 2, "supplement": false, "last_tile": false, "discards": 20, "calls": 1, "ready": null, "own_discards": 4},
 "cases": [
 {"id": "S01", "rule": "加總", "why": "東風圈有東風刻 1，正花（夏配南）1，門清自摸算不求 3，不另計門清與自摸。莊家多付 1 台。", "win": "tsumo", "hand": "E E E 1W 2W 3W 4D 5D 6D 7B 8B 9B 2B 3B 5W 5W", "tile": "4B", "flowers": "F2", "items": {"quan_feng_ke": 1, "zheng_hua": 1, "menqing_zimo": 3}, "payments": [-220, 620, -200, -200]},
@@ -67,6 +67,9 @@
 {"id": "S63", "rule": "平胡", "why": "吃過牌仍可算平胡，只是沒有門清。", "melds": ["CHI 1W 2W 3W"], "hand": "4W 5W 6W 4D 5D 6D 7B 8B 9B 2B 3B 5D 5D", "tile": "4B", "items": {"ping_hu": 2}, "payments": [0, 140, -140, 0]},
 {"id": "S64", "rule": "平胡", "why": "5678 萬聽 5、8 萬都是單吊，不是聽雙頭。", "hand": "5W 6W 7W 8W 1D 2D 3D 4D 5D 6D 1B 2B 3B 4B 5B 6B", "tile": "5W", "items": {"menqing": 1}, "payments": [0, 120, -120, 0]},
 {"id": "S65", "rule": "平胡", "why": "四條只能當眼或 345 條的中間，不是聽雙頭。", "hand": "2D 3D 4D 6D 7D 8D 1B 2B 3B 3B 4B 4B 5B 5B 6B 7B", "tile": "4B", "items": {"menqing": 1}, "payments": [0, 120, -120, 0]},
-{"id": "S66", "rule": "平胡", "why": "胡在 234 條的低端也是聽雙頭。", "hand": "1W 2W 3W 4W 5W 6W 1D 2D 3D 4D 5D 6D 7B 7B 3B 4B", "tile": "2B", "items": {"ping_hu": 2, "menqing": 1}, "payments": [0, 160, -160, 0]}
+{"id": "S66", "rule": "平胡", "why": "胡在 234 條的低端也是聽雙頭。", "hand": "1W 2W 3W 4W 5W 6W 1D 2D 3D 4D 5D 6D 7B 7B 3B 4B", "tile": "2B", "items": {"ping_hu": 2, "menqing": 1}, "payments": [0, 160, -160, 0]},
+{"id": "S67", "rule": "總台上限", "why": "共 37 台，上限 16 台，放槍的人付 100 + 16 × 20。台種照列。", "cap": 16, "melds": ["PONG E E E", "PONG S S S", "PONG W W W"], "hand": "N N N C C F F", "tile": "C", "items": {"zi_yi_se": 16, "da_si_xi": 16, "peng_peng_hu": 4, "dragon_pung": 1}, "payments": [0, 420, -420, 0]},
+{"id": "S68", "rule": "總台上限", "why": "不求 3 台，兩位閒家各付 3 台。莊家連一加 3 台共 6 台，超過上限，付 5 台。", "cap": 5, "streak": 1, "win": "tsumo", "hand": "1W 2W 3W 4W 5W 6W 4D 5D 6D 7B 8B 9B 2B 3B 5D 5D", "tile": "4B", "items": {"menqing_zimo": 3}, "payments": [-200, 520, -160, -160]},
+{"id": "S69", "rule": "可調台數", "why": "場規把平胡改為 3 台，門清改為 0 台。0 台的台種不列出。", "tai_by_award": {"ping_hu": 3, "menqing": 0}, "hand": "1W 2W 3W 4W 5W 6W 4D 5D 6D 7B 8B 9B 2B 3B 5D 5D", "tile": "4B", "items": {"ping_hu": 3}, "payments": [0, 160, -160, 0]}
 ]
 }

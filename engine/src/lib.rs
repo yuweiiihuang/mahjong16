@@ -1,10 +1,14 @@
-//! Rules engine for Taiwanese 16-tile mahjong. It currently scores winning hands.
+//! Rules engine for Taiwanese 16-tile mahjong. It checks a table's settings, scores winning
+//! hands and works out who pays.
 
+mod payments;
+mod rules;
 mod score;
 mod shape;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 use score::{Facts, Kind, Ready, Win, KEYS};
 use shape::Counts;
 
@@ -72,7 +76,7 @@ fn score_hand(
     flowers: Vec<u8>,
     round_wind: &str,
     seat_wind: &str,
-    dealer_streak: Option<i64>,
+    dealer_streak: Option<u32>,
     supplement: bool,
     last_tile: bool,
     discards: u32,
@@ -130,6 +134,74 @@ fn score_hand(
         .collect())
 }
 
+/// Settle a table's rules, returning a value for every setting.
+///
+/// A setting comes from `given`, else from `profile`, else from its default; None counts as left
+/// out. Raises ValueError for an unknown setting, an unusable value or settings that conflict.
+#[pyfunction]
+fn resolve_rules<'py>(
+    given: &Bound<'py, PyDict>,
+    profile: &Bound<'py, PyDict>,
+) -> PyResult<Bound<'py, PyDict>> {
+    rules::resolve(given, profile)
+}
+
+/// Check tai by award name; `label` names the source in errors. Raises ValueError for an unknown award or an unusable number.
+#[pyfunction]
+fn check_tai<'py>(label: &str, table: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyDict>> {
+    rules::tai(label, table)
+}
+
+/// List the tai for each name in `AWARDS`; `changes` replace the table's and missing awards are 0.
+#[pyfunction]
+fn award_values(
+    table: &Bound<PyDict>,
+    changes: &Bound<PyDict>,
+    winds_and_flowers: bool,
+) -> PyResult<Vec<i64>> {
+    rules::values(table, changes, winds_and_flowers)
+}
+
+/// Return the net points for each seat after a win.
+///
+/// `payer` is None when the winner drew the tile and every other seat pays. `tai` is the
+/// winner's total, a winning dealer's own bonus included. `tai_cap` limits each share.
+#[pyfunction]
+#[pyo3(signature = (*, winner, payer, dealer, dealer_streak, tai, base_points, tai_points, tai_cap))]
+#[allow(clippy::too_many_arguments)]
+fn settle_win(
+    winner: usize,
+    payer: Option<usize>,
+    dealer: usize,
+    dealer_streak: u32,
+    tai: i64,
+    base_points: i64,
+    tai_points: i64,
+    tai_cap: Option<i64>,
+) -> PyResult<Vec<i64>> {
+    if winner > 3 || dealer > 3 || payer.is_some_and(|p| p > 3 || p == winner) {
+        return Err(bad("seat out of range"));
+    }
+    if tai < 0 || base_points < 0 || tai_points < 0 || tai_cap.is_some_and(|c| c < 0) {
+        return Err(bad("tai and points cannot be negative"));
+    }
+    let win = payments::Win {
+        winner,
+        payer,
+        dealer,
+        streak: dealer_streak,
+        tai,
+    };
+    let stakes = payments::Stakes {
+        base: base_points,
+        per_tai: tai_points,
+        cap: tai_cap,
+    };
+    payments::payments(&win, &stakes)
+        .map(|net| net.to_vec())
+        .ok_or_else(|| bad("amount too large"))
+}
+
 #[pymodule]
 fn mahjong16_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("AWARDS", KEYS.to_vec())?;
@@ -138,9 +210,16 @@ fn mahjong16_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
         "SOURCE",
         concat!(
             include_str!("lib.rs"),
+            include_str!("payments.rs"),
+            include_str!("rules.rs"),
             include_str!("score.rs"),
             include_str!("shape.rs")
         ),
     )?;
+    m.add("PROFILE_SETTINGS", rules::profile_settings())?;
+    m.add_function(wrap_pyfunction!(resolve_rules, m)?)?;
+    m.add_function(wrap_pyfunction!(check_tai, m)?)?;
+    m.add_function(wrap_pyfunction!(award_values, m)?)?;
+    m.add_function(wrap_pyfunction!(settle_win, m)?)?;
     m.add_function(wrap_pyfunction!(score_hand, m)?)
 }
