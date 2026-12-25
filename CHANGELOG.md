@@ -26,3 +26,6 @@
 
 - 竹和菊的正花對應的門風對調了，已改正（[#98](https://github.com/yuweiiihuang/mahjong16/pull/98)）。
 - 多人房在伺服器重新啟動後可能停住，已改正（[#100](https://github.com/yuweiiihuang/mahjong16/pull/100)）。
+- 朋友第一次開啟邀請網址時，輸入通行碼後會回到原本的房間（[#110](https://github.com/yuweiiihuang/mahjong16/pull/110)）。
+- 用 Python 指定場規或計分表時，找不到檔案、格式錯誤或有不認得的項目會報錯，不再默默改用預設。
+  複製 `custom.json` 修改的場規也會生效。網頁牌桌固定用預設場規，不受影響（[#108](https://github.com/yuweiiihuang/mahjong16/pull/108)）。
