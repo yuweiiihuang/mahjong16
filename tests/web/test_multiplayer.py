@@ -1,15 +1,18 @@
 """Online-room privacy, concurrency, reconnect and actual HTTP contracts."""
+import html
 import http.client
 import hmac
 import json
+import re
 import threading
 import time
 from copy import deepcopy
 from http.server import ThreadingHTTPServer
+from urllib.parse import urlencode
 
 import pytest
 
-from app.web import WebHandler, WebTable
+from app.web import WebHandler, WebTable, login_target
 from app.web_rooms import RoomRegistry, WebRoom
 
 
@@ -463,6 +466,45 @@ def test_http_form_login_cookie_and_request_boundaries(online_server):
     assert request('GET', '/api/state',
                    cookie=f'mahjong16_access_{address[1]}=1.{expired_signature}')[0] == 401
     assert request('GET', '/api/state', cookie=f'mahjong16_access_{address[1]}=123.\xff')[0] == 401
+
+
+def test_login_returns_to_the_invited_room_even_after_a_wrong_passcode(online_server):
+    address, handler = online_server
+    handler.access_authorization = b'Basic ZnJpZW5kOnRlc3QtcGFzcw=='
+
+    def request(method, path, form=None):
+        connection = http.client.HTTPConnection(*address, timeout=3)
+        connection.request(method, path, None if form is None else urlencode(form),
+                           {'Content-Type': 'application/x-www-form-urlencoded'})
+        response = connection.getresponse()
+        body = response.read().decode()
+        connection.close()
+        field = re.search(r'name="next" value="([^"]*)"', body)
+        return (response.status, response.getheader('Location'),
+                field and html.unescape(field.group(1)))
+
+    status, _, target = request('GET', '/?room=ABCD2345')
+    assert status == 200
+    status, _, target = request('POST', '/access/login', {'password': 'wrong', 'next': target})
+    assert status == 401
+    status, location, _ = request('POST', '/access/login',
+                                  {'password': 'test-pass', 'next': target})
+    assert (status, location) == (303, '/?room=ABCD2345')
+    assert request('GET', '/?a="><script>&b=2')[2] == '/?a=%22%3E%3Cscript%3E&b=2'
+
+
+@pytest.mark.parametrize('requested', [
+    '', '/', '//evil.example/?room=A', '///evil.example', '/\\evil.example/?room=A',
+    '\\\\evil.example', 'https://evil.example/?room=A', 'http:evil.example', 'javascript:alert(1)',
+    '/api/state?room=A', '/%2f/evil.example', 'http://[', '\t//evil.example/?room=A',
+    '/?room=' + 'A' * 2000,
+])
+def test_login_never_redirects_outside_the_table_page(requested):
+    assert login_target(requested) == '/'
+
+
+def test_login_target_cannot_add_a_response_header():
+    assert login_target('/?room=A%0d%0aSet-Cookie:x=1') == '/?room=A%0D%0ASet-Cookie%3Ax%3D1'
 
 
 def test_repeated_wrong_passcodes_block_every_login_path_but_not_signed_in_players(

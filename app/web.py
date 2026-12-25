@@ -6,6 +6,7 @@ import base64
 import hmac
 from copy import deepcopy
 from dataclasses import asdict
+import html
 import json
 import logging
 import math
@@ -16,7 +17,7 @@ import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlsplit
 from uuid import uuid4
 
 from app.web_ai import AdvancedAI, load_advanced_ai
@@ -39,6 +40,23 @@ from domain.scoring.score_types import ScoringContext, ScoringTable
 WEB_ROOT = Path(__file__).resolve().parents[1] / 'ui' / 'web'
 MAX_PASSCODE_FAILURES = 5
 PASSCODE_WAIT_SECONDS = 30
+MAX_LOGIN_TARGET = 1024
+
+
+def login_target(requested: str) -> str:
+    """Return the table page to open after signing in, or the home page.
+
+    Only the query of the root page survives, re-encoded behind a fixed '/?', so the result can
+    never name another site or add a response header.
+    """
+    try:
+        url = urlsplit(requested)
+        query = parse_qsl(url.query) if len(requested) <= MAX_LOGIN_TARGET else []
+    except ValueError:
+        return '/'
+    if url.scheme or url.netloc or url.path != '/' or not query:
+        return '/'
+    return '/?' + urlencode(query)
 
 
 class PracticeRecoveryBlocked(ValueError):
@@ -681,7 +699,7 @@ class WebHandler(SimpleHTTPRequestHandler):
         status = self.check_passcode(supplied) if supplied.startswith(b'Basic ZnJpZW5kO') else 401
         if status != 200:
             if self.command in ('GET', 'HEAD') and path in ('/', '/access/login'):
-                self.access_form()
+                self.access_form(target=self.path)
                 return False
             self.send_response(status)
             self.send_header('Cache-Control', 'no-store')
@@ -723,13 +741,14 @@ class WebHandler(SimpleHTTPRequestHandler):
                 return 429
             return 401
 
-    def access_form(self, status: int = 200) -> None:
-        """Show the passcode form without triggering a browser auth dialog."""
+    def access_form(self, status: int = 200, target: str = '/') -> None:
+        """Show the passcode form, keeping the requested page for after the sign-in."""
         page = (WEB_ROOT / 'access.html').read_text(encoding='utf-8')
         wait = self.access_wait() or 1
         error = {401: '通行碼不正確，請再試一次。',
                  429: f'猜錯太多次，請等 {wait} 秒後再試。'}.get(status, '')
         page = page.replace('<!--error-->', error)
+        page = page.replace('<!--next-->', html.escape(login_target(target)))
         payload = page.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -753,14 +772,16 @@ class WebHandler(SimpleHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', 0))
             if not 0 < length <= 4096:
                 raise ValueError
-            password = parse_qs(self.rfile.read(length).decode('utf-8')).get('password', [''])[0]
+            form = parse_qs(self.rfile.read(length).decode('utf-8'))
+            password = form.get('password', [''])[0]
+            target = login_target(form.get('next', ['/'])[0])
         except (ValueError, UnicodeError):
             self.send_error(400)
             return
         supplied = b'Basic ' + base64.b64encode(f'friend:{password}'.encode('utf-8'))
         status = self.check_passcode(supplied)
         if status != 200:
-            self.access_form(status)
+            self.access_form(status, target)
             return
         # Only a form login ends the run: a script that sends the header with every request
         # would otherwise keep clearing the count for someone else who is guessing.
@@ -770,7 +791,7 @@ class WebHandler(SimpleHTTPRequestHandler):
         host = urlsplit('http://' + self.headers.get('Host', '')).hostname
         secure = '' if host in ('127.0.0.1', 'localhost', '::1') else '; Secure'
         self.send_response(303)
-        self.send_header('Location', '/')
+        self.send_header('Location', target)
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Set-Cookie',
                          f'{self.access_cookie}={expires}.{self.access_signature(expires)}; '
