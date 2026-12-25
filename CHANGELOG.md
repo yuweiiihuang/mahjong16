@@ -15,6 +15,11 @@
   Docker 的 `advanced` target 和 `--meowcats-*` 參數已移除，原本自行建置進階映像的站主改用標準映像。
 - 通行碼連續猜錯 5 次後，要等 30 秒才能再試（[#99](https://github.com/yuweiiihuang/mahjong16/pull/99)）。
 
+### 移除
+
+- 評估用的外部對手 MeowCaTS，包含轉接程式、建置腳本和原生測試。進階電腦對手不受影響，
+  以前和 MeowCaTS 對打的牌譜仍顯示為進階。
+
 ### 修正
 
 - 竹和菊的正花對應的門風對調了，已改正（[#98](https://github.com/yuweiiihuang/mahjong16/pull/98)）。

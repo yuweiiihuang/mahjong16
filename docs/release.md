@@ -30,6 +30,5 @@
 ## 映像內容
 
 每版發布一個標準映像，例如 `v0.2.0`，支援 amd64 與 arm64，包含標準與[進階](advanced-ai.md)電腦對手。
-[MeowCaTS](meowcats.md) 不在映像裡。
 流程用 [`check_image.py`](../scripts/check_image.py) 核對 `/app` 的程式檔和 Git 追蹤的內容完全相同，
 也確認映像沒有牌譜、通行碼或環境設定檔。帳號、金鑰、網址與牌譜都留在主機上，啟動時才掛載。

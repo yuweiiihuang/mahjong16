@@ -85,7 +85,7 @@ node --test tests/web/*.mjs
 ## 授權與問題回報
 
 除另有標示外，程式與文件採 [MIT 授權](LICENSE)。
-Three.js、SortableJS、牌面字型、MeowCaTS 和維基教科書內容各有自己的授權，見
+Three.js、SortableJS、牌面字型和維基教科書內容各有自己的授權，見
 [第三方授權聲明](THIRD_PARTY_NOTICES.md)。
 牌面從哪裡來、改過哪些地方，見 [SVG 來源](ui/web/assets/tiles/fonts/README.md)。
 外部場規的來源與署名見 [台數計算表](docs/台灣麻將台數計算表.md#外部玩法參考與署名)。
