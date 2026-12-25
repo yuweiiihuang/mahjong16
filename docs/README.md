@@ -18,7 +18,8 @@
 | 想做的事 | 文件 |
 | --- | --- |
 | 使用共用帳密驗證 | [Authelia 閘道](gateway.md) |
-| 建置進階電腦對手 | [MeowCaTS](meowcats.md) |
+| 了解或更換進階電腦對手 | [進階電腦對手](advanced-ai.md) |
+| 建置評估用的外部對手 | [MeowCaTS](meowcats.md) |
 | 發布新版本 | [發布版本](release.md) |
 | 查帳號與玩家 ID 的設計決策 | [身分架構決策](adr/0001-account-player-identity.md) |
 | 驗收桌面、手機橫向與瀏覽器操作 | [Web 測試指南](../tests/web/README.md) |

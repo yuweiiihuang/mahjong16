@@ -1,5 +1,10 @@
 """Public, per-seat controller summaries without actions or player identifiers."""
 
+# Written with every advanced decision. A model that plays differently needs a new name, and
+# names already stored in hand records must stay listed.
+ADVANCED_STRATEGY = 'neural_v1'
+STRATEGY_LEVELS = {'greedy': 'standard', ADVANCED_STRATEGY: 'advanced', 'meowcats_2000': 'advanced'}
+
 
 def public_ai_failure(reason: str | None) -> str | None:
     """Expose a user-facing category, never native diagnostic details."""
@@ -22,7 +27,7 @@ def seat_ai_history(hand: dict) -> list[dict]:
                 continue
             source = decision.get('source', 'unknown')
             controller = source if source in ('human', 'bot') else 'auto'
-            level = ({'greedy': 'standard', 'meowcats_2000': 'advanced'}
+            level = (STRATEGY_LEVELS
                      .get(decision.get('strategy', 'greedy' if legacy_web else None), 'unknown')
                      if controller == 'bot' else None)
             if segments and (segments[-1]['controller'], segments[-1]['level']) == (

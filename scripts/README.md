@@ -93,5 +93,5 @@ bench／league／tune 不提供 `--scoring-json`、`--no-flowers` 或直接覆�
 
 ## build_meowcats.py
 
-可選的 POSIX MeowCaTS 外部 bridge 建置入口；來源版本、授權、乾淨建置與
+評估用的 POSIX MeowCaTS 外部 bridge 建置入口；來源版本、授權、乾淨建置與
 原生測試指令見 [MeowCaTS 整合](../docs/meowcats.md)。不下載來源、不更動服務。

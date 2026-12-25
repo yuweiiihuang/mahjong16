@@ -12,7 +12,7 @@ def test_actual_controller_segments_fallback_and_missing_strategy():
             'step_count': 10, 'ai_failures': [{'pid': 1, 'reason': 'TimeoutError', 'after_seq': 7}],
             'decisions': [
                 {'pid': 0, 'seq': 1, 'source': 'human', 'player_id': 'private-player'},
-                {'pid': 1, 'seq': 2, 'source': 'bot', 'strategy': 'meowcats_2000'},
+                {'pid': 1, 'seq': 2, 'source': 'bot', 'strategy': 'neural_v1'},
                 {'pid': 1, 'seq': 5, 'source': 'human'},
                 {'pid': 1, 'seq': 8, 'source': 'bot', 'strategy': 'greedy'},
                 {'pid': 2, 'seq': 9, 'source': 'bot', 'strategy': 'greedy'},

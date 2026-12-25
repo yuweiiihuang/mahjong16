@@ -1,7 +1,6 @@
 name: release
 
 # Pushing a tag such as v0.2.0 publishes; pull requests only build and check the image.
-# MeowCaTS stays out of published images; tests.yml still builds and tests that target.
 on:
   push:
     tags: ["v*"]

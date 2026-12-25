@@ -23,7 +23,7 @@ MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.2.0
 ```
 
 `MAHJONG_PORT` 設定主機埠，預設是 8000。`MAHJONG_IMAGE` 指定映像版本，不會自動更新。
-發布的映像使用內建電腦對手。需要進階對手時，見 [MeowCaTS 的 Docker 建置](meowcats.md#docker-建置)。
+映像包含標準與[進階](advanced-ai.md)電腦對手，不需另外設定。
 
 在原生 Linux 上使用一般的 rootful Docker 時，容器以 UID 10001 讀取通行碼檔。
 可以把檔案所有者設為 10001，權限設為 `0600`。若用 rootless Docker 或啟用了 UID 映射，

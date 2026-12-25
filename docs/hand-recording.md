@@ -98,6 +98,7 @@ uv run --locked python -m app.replay dataset data/prefix.jsonl --record data/han
 ## AI 策略紀錄
 
 `metadata.ai_levels` 保存開局強度，`recovery.ai_levels` 保存目前牌桌設定。
-`decisions` 記錄實際電腦策略（`greedy` 或 `meowcats_2000`）與任何降級。
+`decisions` 記錄實際電腦策略與任何降級。`greedy` 是標準，`neural_v1` 是進階的
+模型名稱與版本，`meowcats_2000` 也屬於進階。
 逐局圖示以實際策略為準，真人全程操作的座位沒有 AI 標記。進階 AI 的設定與行為見
-[MeowCaTS](meowcats.md#網頁牌桌)。
+[進階電腦對手](advanced-ai.md)。
