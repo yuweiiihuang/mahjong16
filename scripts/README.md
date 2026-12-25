@@ -19,12 +19,12 @@
 - 用途：建立多組代理（bot）對戰的聯盟賽，並彙整積分統計。
 - 基本用法：
   - `python scripts/eval_league.py [選項] AGENT1 AGENT2 ...`
-  - `AGENT` 可以是內建別名（如 `auto`、`greedy`、`random`、`rulebot`），也可以是 `package.module:ClassOrFactory` 形式的匯入路徑；可用 `顯示名稱=目標` 指定輸出時的名稱。
+  - `AGENT` 可以是內建別名（如 `auto`、`greedy`、`neural`、`random`、`rulebot`），也可以是 `package.module:ClassOrFactory` 形式的匯入路徑；可用 `顯示名稱=目標` 指定輸出時的名稱。
 
 - 常用選項：
 
   - 參賽者：位置引數依序輸入參賽 bot，可混合使用內建別名與自訂 factory。
-    - 內建別名：`auto`、`greedy`、`random`、`rulebot`（亦接受 `greedybot`、`randombot`、`rule`）。
+    - 內建別名：`auto`、`greedy`、`neural`（網頁的進階電腦）、`random`、`rulebot`（亦接受 `greedybot`、`randombot`、`rule`）。
     - 自訂 factory：`模組路徑:Callable`，例如 `bots.greedy:GreedyBotStrategy` 或
       `my_pkg.agents:build_agent`。若要自訂顯示名稱可加上 `名稱=模組:Callable`。
   - `--hands`：每場局數，未指定 `--jangs` 時預設 16。

@@ -2,7 +2,7 @@
 
 The script orchestrates repeated headless matches between a roster of agents
 and reports aggregated standings.  Agents can be referenced by built‑in alias
-(`auto`, `greedy`, `random`, `rulebot`) or by an import path in the form
+(`auto`, `greedy`, `neural`, `random`, `rulebot`) or by an import path in the form
 ``package.module:ClassOrFactory``.  Each match draws four participants, plays a fixed number of hands, and accumulates points
 using the standard scoring pipeline from :mod:`domain.scoring`.
 
@@ -152,6 +152,7 @@ def builtin_factories() -> Mapping[str, StrategyFactory]:
     if _BUILTIN_FACTORIES is None:
         from bots import AutoStrategy
         from bots.greedy import GreedyBotStrategy
+        from bots.neural import NeuralStrategy
         from bots.random_bot import RandomBot
         from bots.rulebot import RuleBot
 
@@ -159,6 +160,7 @@ def builtin_factories() -> Mapping[str, StrategyFactory]:
             "auto": lambda seed=None: AutoStrategy(),
             "greedy": lambda seed=None: GreedyBotStrategy(),
             "greedybot": lambda seed=None: GreedyBotStrategy(),
+            "neural": lambda seed=None: NeuralStrategy(),
             "random": lambda seed=None: RandomBot(seed=seed),
             "randombot": lambda seed=None: RandomBot(seed=seed),
             "rulebot": lambda seed=None: RuleBot(),
