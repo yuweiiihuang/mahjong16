@@ -102,47 +102,24 @@ class Ruleset:
         return rules
 
     def _apply_profile(self, profile: Mapping[str, Any]) -> None:
-        profile_include = profile.get("include_flowers")
-        if self.include_flowers is None:
-            self.include_flowers = _coerce_bool(profile_include, True)
-        else:
-            self.include_flowers = _coerce_bool(self.include_flowers, True)
+        """Fill settings left out by the caller, then check every value.
 
-        profile_dead_wall_mode = profile.get("dead_wall_mode")
-        if self.dead_wall_mode is None:
-            self.dead_wall_mode = _coerce_dead_wall_mode(profile_dead_wall_mode, "fixed")
-        else:
-            self.dead_wall_mode = _coerce_dead_wall_mode(self.dead_wall_mode, "fixed")
+        Raises:
+          ValueError: When a value is not usable for its setting.
+        """
+        def resolve(name: str) -> Any:
+            value = getattr(self, name)
+            return profile.get(name) if value is None else value
 
-        profile_dead_wall_base = profile.get("dead_wall_base")
-        if self.dead_wall_base is None:
-            self.dead_wall_base = _coerce_int(profile_dead_wall_base, 16)
-        else:
-            self.dead_wall_base = _coerce_int(self.dead_wall_base, 16)
-
-        if self.scoring_overrides_path is None:
-            raw_override = profile.get("scoring_overrides_path")
-            self.scoring_overrides_path = _clean_optional_str(raw_override)
-        else:
-            self.scoring_overrides_path = _clean_optional_str(self.scoring_overrides_path)
-
-        profile_randomize = profile.get("randomize_seating_and_dealer")
-        if self.randomize_seating_and_dealer is None:
-            self.randomize_seating_and_dealer = _coerce_bool(profile_randomize, True)
-        else:
-            self.randomize_seating_and_dealer = _coerce_bool(self.randomize_seating_and_dealer, True)
-
-        profile_wind_scoring = profile.get("enable_wind_flower_scoring")
-        if self.enable_wind_flower_scoring is None:
-            self.enable_wind_flower_scoring = _coerce_bool(profile_wind_scoring, True)
-        else:
-            self.enable_wind_flower_scoring = _coerce_bool(self.enable_wind_flower_scoring, True)
-
-        profile_flower_wins = profile.get("enable_flower_wins")
-        if self.enable_flower_wins is None:
-            self.enable_flower_wins = _coerce_bool(profile_flower_wins, True)
-        else:
-            self.enable_flower_wins = _coerce_bool(self.enable_flower_wins, True)
+        self.include_flowers = _to_bool("include_flowers", resolve("include_flowers"))
+        self.dead_wall_mode = _to_dead_wall_mode(resolve("dead_wall_mode"))
+        self.dead_wall_base = _to_dead_wall_base(resolve("dead_wall_base"))
+        self.scoring_overrides_path = _clean_optional_str(resolve("scoring_overrides_path"))
+        self.randomize_seating_and_dealer = _to_bool(
+            "randomize_seating_and_dealer", resolve("randomize_seating_and_dealer"))
+        self.enable_wind_flower_scoring = _to_bool(
+            "enable_wind_flower_scoring", resolve("enable_wind_flower_scoring"))
+        self.enable_flower_wins = _to_bool("enable_flower_wins", resolve("enable_flower_wins"))
 
 
 def _clean_optional_str(value: Any) -> str | None:
@@ -152,12 +129,11 @@ def _clean_optional_str(value: Any) -> str | None:
     return text or None
 
 
-def _coerce_bool(value: Any, default: bool) -> bool:
-    if isinstance(value, bool):
-        return value
+def _to_bool(name: str, value: Any) -> bool:
+    """Read an on/off setting; a missing value means on."""
     if value is None:
-        return default
-    if isinstance(value, (int, float)):
+        return True
+    if isinstance(value, (bool, int, float)) and value in (0, 1):
         return bool(value)
     if isinstance(value, str):
         normalized = value.strip().lower()
@@ -165,33 +141,30 @@ def _coerce_bool(value: Any, default: bool) -> bool:
             return True
         if normalized in {"false", "0", "no", "off"}:
             return False
-    return default
+    raise ValueError(f"Rule setting {name} must be true or false, not {value!r}.")
 
 
-def _coerce_dead_wall_mode(value: Any, default: str) -> str:
-    valid = {"fixed", "gang_plus_one"}
-    if isinstance(value, str):
-        candidate = value.strip().lower()
-        if candidate in valid:
-            return candidate
-    elif value is not None:
-        candidate = str(value).strip().lower()
-        if candidate in valid:
-            return candidate
-    base = default.strip().lower() if isinstance(default, str) else ""
-    return base if base in valid else "fixed"
-
-
-def _coerce_int(value: Any, default: int) -> int:
+def _to_dead_wall_mode(value: Any) -> str:
+    """Read the dead-wall mode; a missing value means a fixed reserve."""
     if value is None:
-        return int(default)
-    if isinstance(value, bool):
+        return "fixed"
+    mode = value.strip().lower() if isinstance(value, str) else value
+    if mode not in ("fixed", "gang_plus_one"):
+        raise ValueError(
+            f"Rule setting dead_wall_mode must be 'fixed' or 'gang_plus_one', not {value!r}.")
+    return mode
+
+
+def _to_dead_wall_base(value: Any) -> int:
+    """Read the number of reserved tiles; a missing value means 16."""
+    if value is None:
+        return 16
+    if isinstance(value, str) and value.strip().isdecimal():
         return int(value)
-    try:
-        candidate = int(value)
-    except (TypeError, ValueError):
-        return int(default)
-    return candidate
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return value
+    raise ValueError(
+        f"Rule setting dead_wall_base must be a whole number of tiles, not {value!r}.")
 
 
 @lru_cache(maxsize=16)
