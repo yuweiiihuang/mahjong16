@@ -1,5 +1,6 @@
 """Round-trip contracts for private records, including simultaneous claim decisions."""
 from copy import deepcopy
+from dataclasses import asdict
 import json
 
 import pytest
@@ -7,7 +8,8 @@ import pytest
 from bots.greedy import GreedyBotStrategy
 from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import HandRecorder, private_state, replay_hand
-from domain.rules.ruleset import Ruleset
+from domain.rules import ruleset
+from domain.rules.ruleset import Ruleset, load_rule_profile
 from tests.helpers.tile_pool import TilePool
 
 
@@ -199,11 +201,33 @@ def test_replay_restores_the_wall_opener():
     assert replay.men_feng == env.men_feng
 
 
-def test_replay_does_not_need_the_recorded_profile_file():
+@pytest.mark.parametrize("common", [
+    None, "{broken", '{"scoring_overrides_path": "house.json"}',
+])
+def test_replay_uses_recorded_rules_whatever_the_profile_files_say(tmp_path, monkeypatch, common):
     recorder = HandRecorder()
     Mahjong16Env(Ruleset(include_flowers=False), seed=7, recorder=recorder).reset()
     document = json.loads(json.dumps(recorder.document()))
     document["rules"]["rule_profile"] = "deleted-house-rules"
-    replay = replay_hand(document)
-    assert replay.rules.include_flowers is False
-    assert replay.rules.rule_profile == "deleted-house-rules"
+    if common is not None:
+        profiles = tmp_path / "configs/rules/profiles"
+        profiles.mkdir(parents=True)
+        (profiles / "common.json").write_text(common, encoding="utf-8")
+    monkeypatch.setattr(ruleset, "_project_root", lambda: tmp_path)
+    load_rule_profile.cache_clear()
+    try:
+        assert asdict(replay_hand(document).rules) == document["rules"]
+    finally:
+        load_rule_profile.cache_clear()
+
+
+@pytest.mark.parametrize("change", [
+    {"dead_wall_mode": "typo"}, {"include_flowers": None}, {"unknown": 1},
+])
+def test_replay_rejects_unusable_recorded_rules(change):
+    recorder = HandRecorder()
+    Mahjong16Env(Ruleset(), seed=7, recorder=recorder).reset()
+    document = recorder.document()
+    document["rules"].update(change)
+    with pytest.raises(ValueError):
+        replay_hand(document)

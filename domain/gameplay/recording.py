@@ -182,11 +182,7 @@ def replay_hand(document: dict) -> MahjongEnvironment:
             raise ValueError("不支援的牌譜格式版本。")
         if document["engine_version"] != engine_version():
             raise ValueError("牌譜與目前引擎版本不同。")
-        # Recorded rules are already resolved, so replay must not need the original profile file.
-        rules = Ruleset(**{**document["rules"], "rule_profile": "common"})
-        rules.rule_profile = document["rules"]["rule_profile"]
-        if asdict(rules) != document["rules"]:
-            raise ValueError("牌譜規則設定無法完整還原。")
+        rules = Ruleset.from_resolved(document["rules"])
         wall = document["setup"]["wall"]
         expected = Counter({tile: 4 for tile in range(N_TILES)})
         if rules.include_flowers:

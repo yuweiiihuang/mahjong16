@@ -6,7 +6,7 @@ dead-wall reservation mode, scoring profile injection, and rule profile presets.
 
 from __future__ import annotations
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, fields
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
@@ -82,8 +82,26 @@ class Ruleset:
 
     def __post_init__(self) -> None:
         profile_name = (self.rule_profile or "common").strip() or "common"
-        profile = load_rule_profile(profile_name)
+        self._apply_profile(load_rule_profile(profile_name))
 
+    @classmethod
+    def from_resolved(cls, values: Mapping[str, Any]) -> Ruleset:
+        """Rebuild recorded rules exactly as resolved, without reading any profile file.
+
+        Raises:
+          ValueError: When settings are missing, unknown or not fully resolved.
+        """
+        if values.keys() != {field.name for field in fields(cls)}:
+            raise ValueError("Resolved rules must contain every setting and nothing else.")
+        rules = cls.__new__(cls)
+        for name, value in values.items():
+            setattr(rules, name, value)
+        rules._apply_profile({})
+        if asdict(rules) != dict(values):
+            raise ValueError("Resolved rules contain an unusable value.")
+        return rules
+
+    def _apply_profile(self, profile: Mapping[str, Any]) -> None:
         profile_include = profile.get("include_flowers")
         if self.include_flowers is None:
             self.include_flowers = _coerce_bool(profile_include, True)
