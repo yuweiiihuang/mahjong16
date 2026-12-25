@@ -101,20 +101,71 @@ docker compose cp web:/var/lib/mahjong16/hands-backup.sqlite3 ./hands-backup.sql
 
 備份裡有暗牌和牌牆。把檔案存到資料卷之外，只讓有權限的人讀取。
 
-還原先用新的 Compose project，讓備份寫進另一個資料卷。這裡用 `mahjong16-recovery`。
-把命令裡的主機路徑換成備份檔的絕對路徑，並確認容器的 UID 讀得到該檔。
+### 讓容器讀得到備份檔
+
+還原時，容器以 UID 10001 讀取備份檔。原生 Linux 上，複製出來的檔案只有你自己能讀，
+要先把群組改成 10001 並給群組讀取權限。其他人仍然讀不到。
+
+```sh
+sudo chgrp 10001 ./hands-backup.sqlite3
+chmod 640 ./hands-backup.sqlite3
+```
+
+若用 rootless Docker 或啟用了 UID 映射，改用映射後的主機 GID。Docker Desktop 不需要這一步。
+
+### 只驗證備份
+
+這樣做可以確認備份還原得回來，原本的牌桌照常使用。還原到新的 Compose project，資料會寫進另一個資料卷。
+這裡用 `mahjong16-recovery`，命令裡的主機路徑要換成備份檔的絕對路徑。
 
 ```sh
 docker compose -p mahjong16-recovery run --rm --no-deps -v "/absolute/path/to/hands-backup.sqlite3:/backup/hands.sqlite3:ro" web python -m app.replay backup /var/lib/mahjong16/hands.sqlite3 --db /backup/hands.sqlite3
 docker compose -p mahjong16-recovery run --rm --no-deps web python -m app.replay list --db /var/lib/mahjong16/hands.sqlite3
 ```
 
-若目標資料庫已存在，備份命令會拒絕覆寫。確認牌局列表後，把還原牌桌的 `MAHJONG_PORT`
-設成和正式牌桌不同的值，再用同一個 project 名稱啟動。
+若目標資料庫已存在，備份命令會拒絕覆寫。第二條命令列出的牌局和原本相同，資料就還原好了。
+
+想再確認網頁能開，就把 `.env` 的 `MAHJONG_PORT` 暫時改成沒用過的埠，啟動還原的牌桌，再把 `MAHJONG_PORT` 改回來。
 
 ```sh
 docker compose -p mahjong16-recovery up -d --no-build --pull never --wait web
 ```
 
-登入還原的牌桌，確認找得到牌局，也能重播。驗證完再停掉原本的牌桌並切換入口，
-留著舊資料卷供回復。其他牌譜管理命令見 [牌譜指南](hand-recording.md)。
+**用無痕視窗開啟還原的牌桌。** 瀏覽器的登入和玩家身分按主機名稱保存，不分埠號。用平常的視窗打開
+同一個主機名稱的另一張牌桌時，備份之後才加入的玩家會被換成新身分，回到原本的牌桌就找不到自己的座位和紀錄。
+無痕視窗會被當成新玩家，看不到別人的牌局紀錄是正常的，牌局以上面的列表為準。
+
+驗證完，刪掉還原用的容器和資料卷。`-v` 會刪除資料，執行前確認命令裡是 `-p mahjong16-recovery`。
+
+```sh
+docker compose -p mahjong16-recovery down -v
+```
+
+### 正式改用還原的牌桌
+
+備份之後打的牌不在備份裡，所以要先停掉原本的牌桌，再做最後一次備份。請玩家先打完手上的牌局。
+原本的資料庫已經損壞時，跳過這一步，直接用最近一份驗證過的備份。
+
+```sh
+docker compose stop web
+docker compose run --rm --no-deps web python -m app.replay backup /var/lib/mahjong16/hands-final.sqlite3 --db /var/lib/mahjong16/hands.sqlite3
+docker compose cp web:/var/lib/mahjong16/hands-final.sqlite3 ./hands-final.sqlite3
+```
+
+設定好 `hands-final.sqlite3` 的讀取權限，還原到另一個新的 project，核對牌局列表後啟動。這裡用 `mahjong16-new`。
+`MAHJONG_PORT` 維持原本的值。
+
+```sh
+docker compose -p mahjong16-new run --rm --no-deps -v "/absolute/path/to/hands-final.sqlite3:/backup/hands.sqlite3:ro" web python -m app.replay backup /var/lib/mahjong16/hands.sqlite3 --db /backup/hands.sqlite3
+docker compose -p mahjong16-new run --rm --no-deps web python -m app.replay list --db /var/lib/mahjong16/hands.sqlite3
+docker compose -p mahjong16-new up -d --no-build --pull never --wait web
+```
+
+網址和通行碼不變時，玩家用原本的瀏覽器就能找回座位和紀錄。網址的主機名稱變了，匿名玩家會變成新玩家。
+使用 Pocket ID 時，帳號網址也要維持不變，見 [Pocket ID 的備份與還原](pocket-id.md#備份與還原)。
+
+確認正常後，在 `.env` 加上 `COMPOSE_PROJECT_NAME=mahjong16-new`，之後的更新和備份命令才會用到新的牌桌。
+原本的資料卷先留著。要退回時，拿掉這一行，用 `docker compose -p mahjong16-new stop web` 停掉新的牌桌，
+再執行 `docker compose start web`。這段期間在新牌桌打的牌不會出現在原本的牌桌。
+
+其他牌譜管理命令見 [牌譜指南](hand-recording.md)。

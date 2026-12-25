@@ -11,13 +11,32 @@ Pocket ID 管理帳號、邀請和 Passkey，OAuth2 Proxy 驗證登入，牌桌�
 ## 在本機試用
 
 先啟動 Docker 引擎，並在專案目錄執行 `uv sync --locked`。以下用 shell 操作，
-設定目錄須位於專案外且尚未建立。原生 Linux 要確認容器 UID 10001 能讀取必要的 bind mount。
+設定目錄須位於專案外且尚未建立。
 
 ```sh
 export MAHJONG_IMAGE=mahjong16:pocket-stage
 export MAHJONG_POCKET_CONFIG="$HOME/.config/mahjong16/pocket-stage"
 mkdir -p "$(dirname "$MAHJONG_POCKET_CONFIG")"
 uv run --locked python deploy/pocket-id/configure.py --output "$MAHJONG_POCKET_CONFIG"
+```
+
+### 讓容器讀得到私有設定
+
+原生 Linux 上，容器以 UID 10001 執行，讀不到剛建立的私有設定。啟動前只開放容器要讀的三個檔案，
+其他檔案維持只有你能讀。不要把整個目錄設成所有人可讀，裡面有登入金鑰。
+
+```sh
+cd "$MAHJONG_POCKET_CONFIG"
+sudo chgrp 10001 backend-password.txt encryption-key.txt proxy.cfg
+chmod 640 backend-password.txt encryption-key.txt proxy.cfg
+cd -
+```
+
+若用 rootless Docker 或啟用了 UID 映射，改用映射後的主機 GID。Docker Desktop 不需要這一步。
+
+### 啟動並建立管理員
+
+```sh
 docker build -t "$MAHJONG_IMAGE" .
 docker compose --env-file "$MAHJONG_POCKET_CONFIG/stage.env" \
   -p mahjong-pocket-stage -f deploy/pocket-id/compose.yaml up -d
@@ -80,9 +99,11 @@ origin=https://<host>.<tailnet>.ts.net
 uv run --locked python deploy/pocket-id/configure.py --output "$MAHJONG_POCKET_CONFIG" --url "$origin" --table-port 18084 --identity-port 18085
 ```
 
+原生 Linux 接著照[讓容器讀得到私有設定](#讓容器讀得到私有設定)開放三個檔案。
+
 這個 Compose project 使用自己的牌譜卷。要沿用其他部署的牌譜，在第一次啟動前把備份還原進
-這個 project 的空牌譜卷：`web` 啟動時就會建立資料庫，之後的還原會拒絕覆寫。命令說明見
-[備份與還原](docker.md#備份與還原)，這裡沿用同一組 `-p` 與所有 `-f`。全新部署略過這一步。
+這個 project 的空牌譜卷：`web` 啟動時就會建立資料庫，之後的還原會拒絕覆寫。先停掉原本的牌桌再做最後一次備份，步驟見
+[正式改用還原的牌桌](docker.md#正式改用還原的牌桌)，這裡沿用同一組 `-p` 與所有 `-f`。全新部署略過這一步。
 
 ```sh
 docker compose --env-file "$MAHJONG_POCKET_CONFIG/stage.env" -p mahjong16-pocket -f deploy/pocket-id/compose.yaml -f deploy/pocket-id/funnel.yaml run --rm --no-deps -v "/absolute/path/to/hands-backup.sqlite3:/backup/hands.sqlite3:ro" web python -m app.replay backup /var/lib/mahjong16/hands.sqlite3 --db /backup/hands.sqlite3
