@@ -22,6 +22,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.episode import observation
 from app.table import TableManager
 from bots import AutoStrategy
 from bots.greedy import GreedyBotStrategy
@@ -162,8 +163,9 @@ def run_benchmark(args: argparse.Namespace) -> dict[str, Any]:
         while not done:
             pid = int(obs.get("player", env.turn)) if isinstance(obs, Mapping) else env.turn
             legal = ensure_legal_actions(obs, env, pid) or []
+            visible = observation(env, pid)
             try:
-                action = strategies[pid].choose(obs)
+                action = strategies[pid].choose(visible)
             except Exception:
                 action = {"type": "PASS"}
             if isinstance(action, Mapping):

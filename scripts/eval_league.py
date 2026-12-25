@@ -40,6 +40,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from app.episode import observation
 from app.table import TableManager
 from domain import Mahjong16Env, Ruleset
 from domain.scoring.engine import compute_payments, score_with_breakdown
@@ -275,7 +276,7 @@ def play_match(
             pid = obs.get("player")
             if not isinstance(pid, int):  # pragma: no cover - defensive
                 raise RuntimeError("Observation missing player identifier")
-            action = strategies[pid].choose(obs)
+            action = strategies[pid].choose(observation(env, pid))
             obs, _rew, done, _info = env.step(action)
             step_guard += 1
             if step_guard > 4000:
