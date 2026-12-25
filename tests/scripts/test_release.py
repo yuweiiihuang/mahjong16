@@ -74,7 +74,7 @@ def test_image_with_only_tracked_files_passes():
 
 @pytest.mark.parametrize("path", [
     "app/app/notes.txt", "app/data/hands.sqlite3", "var/lib/mahjong16/hands.sqlite3",
-    "run/secrets/access_password", "app/.venv/stage.env", "srv/.env", "opt/meowcats/bridge",
+    "run/secrets/access_password", "app/.venv/stage.env", "srv/.env", "opt/tool/binary",
 ])
 def test_untracked_or_private_file_is_reported(path):
     found = problems(filesystem(APP | {path: b"private"}), TRACKED)
