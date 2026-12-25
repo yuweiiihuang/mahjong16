@@ -25,6 +25,7 @@ name = "mahjong16"
 version = "0.2.0"
 source = { editable = "." }
 dependencies = [
+    { name = "mahjong16-engine" },
     { name = "numpy" },
     { name = "rich" },
 ]
@@ -36,12 +37,18 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "mahjong16-engine", directory = "engine" },
     { name = "numpy", specifier = ">=2.3.3" },
     { name = "rich", specifier = ">=14.1.0" },
 ]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8" }]
+
+[[package]]
+name = "mahjong16-engine"
+version = "0.1.0"
+source = { directory = "engine" }
 
 [[package]]
 name = "markdown-it-py"

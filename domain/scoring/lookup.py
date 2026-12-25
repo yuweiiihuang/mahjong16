@@ -4,6 +4,8 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
+from mahjong16_engine import AWARDS
+
 from .score_types import ScoringTable
 
 
@@ -29,7 +31,7 @@ def load_scoring_assets(profile_name: str, override_path: str | None = None) -> 
     Raises:
       FileNotFoundError: When the requested file or profile does not exist.
       ValueError: When the file is not valid JSON, has no table for the profile, or
-        has a scoring key without a label.
+        has a scoring key without a label or an award the engine does not have.
     """
     path_str = override_path or os.environ.get("MAHJONG16_SCORING_JSON")
     if path_str:
@@ -49,7 +51,11 @@ def load_scoring_assets(profile_name: str, override_path: str | None = None) -> 
     table, labels = _extract_table_and_labels(_read_json(path), profile_name)
     if not isinstance(table, dict):
         raise ValueError(f"{path} has no scoring table for profile '{profile_name}'.")
-    return ScoringTable(values=table, labels=_resolve_labels(profile_name, table, labels))
+    resolved = _resolve_labels(profile_name, table, labels)
+    unknown = sorted(set(table) - set(AWARDS))
+    if unknown:
+        raise ValueError(f"{path} has unknown awards: {', '.join(unknown)}")
+    return ScoringTable(values=table, labels=resolved)
 
 
 def _read_json(path: Path) -> object:

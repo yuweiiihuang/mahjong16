@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any, TYPE_CHECKING
 from uuid import uuid4
 
+import mahjong16_engine
+
 from ..rules.ruleset import Ruleset
 from ..scoring.engine import compute_payments, score_with_breakdown
 from ..scoring.lookup import load_scoring_assets
@@ -25,7 +27,7 @@ if TYPE_CHECKING:
 
 FORMAT_VERSION = 1
 STATE_FIELDS = (
-    "wall", "discard_pile", "discard_count", "total_open_melds", "flower_win_type",
+    "wall", "discard_pile", "discard_count", "flower_win_type",
     "n_gang", "reaction_queue", "reaction_idx", "claims", "reaction_responses",
     "last_discard", "done", "winner", "win_source", "win_tile", "turn_at_win",
     "win_by_gang_draw", "win_by_qiang_gang", "_recent_gang_draw_pid", "qiang_gang_mode",
@@ -56,12 +58,13 @@ def _turn_action(action: dict) -> dict:
 
 
 def engine_version() -> str:
-    """Identify actual domain code, including uncommitted changes and scoring logic."""
+    """Identify the Python and Rust rules code in use, including uncommitted changes."""
     root = Path(__file__).resolve().parents[1]
     digest = hashlib.sha256()
     for path in sorted(root.rglob("*.py")):
         digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
         digest.update(path.read_bytes() + b"\0")
+    digest.update(mahjong16_engine.SOURCE.encode("utf-8"))
     return digest.hexdigest()
 
 

@@ -47,6 +47,7 @@ def test_missing_own_table_is_reported(tmp_path: Path) -> None:
     ('{"zimo": 1,}', "not valid JSON"),
     ('{"profiles": {"other": {"zimo": 1}}}', "no scoring table for profile 'taiwan_base'"),
     ('{"zimoo": 1}', "missing entries .*: zimoo"),
+    ('{"taiwan_base": {"ting": 1}, "labels": {"ting": "聽牌"}}', "unknown awards: ting"),
 ])
 def test_broken_own_table_is_reported(tmp_path: Path, content: str, message: str) -> None:
     path = tmp_path / "house.json"

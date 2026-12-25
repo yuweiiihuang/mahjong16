@@ -53,6 +53,10 @@ uv sync --locked
 uv run --locked python -m app.web --port 8000
 ```
 
+計分引擎用 Rust 寫成，第一次執行 `uv sync` 時會自動編譯。電腦沒有 Rust 時會自動下載，約占 500 MB。
+另外需要 C 編譯工具，macOS 用 `xcode-select --install`，Debian 或 Ubuntu 用 `apt install build-essential`。
+Windows 原生環境還沒測過。用 [Docker](docs/docker.md) 執行就不必準備這些。
+
 啟動後，在本機開啟 [http://127.0.0.1:8000](http://127.0.0.1:8000)。此方式不需通行碼，只接受本機連線。
 
 ## 自行部署
@@ -107,7 +111,8 @@ observation = episode.current()
 用 `Ruleset.rule_profile` 選擇 `configs/rules/profiles/` 裡的場規，預設是 `common`。
 計分表在 `configs/scoring/profiles/`。要用自己的表，可用 `Ruleset.scoring_overrides_path` 指定。
 找不到檔案、JSON 格式錯誤或有不認得的項目時會報錯，不會改用預設值。
-修改計分時請補上對應的回歸測試。
+台種的成立條件在 [`engine/`](engine/) 的 Rust 程式裡，改完執行 `uv sync --locked` 重新編譯。
+修改計分時請在 `tests/scoring/cases.json` 補上牌例。
 
 ```bash
 uv run --locked pytest -q

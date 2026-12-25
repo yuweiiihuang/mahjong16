@@ -24,7 +24,6 @@ class TableSetupMixin:
         self.wall = full_wall(self.rules.include_flowers, self.rng)
         self.discard_pile = []
         self.discard_count = 0
-        self.total_open_melds = 0
         self.flower_win_type = None
         self._flower_manager = FlowerManager(
             n_players=self.rules.n_players,

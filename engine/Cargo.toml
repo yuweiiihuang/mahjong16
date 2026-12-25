@@ -1,0 +1,17 @@
+[package]
+name = "mahjong16-engine"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "mahjong16_engine"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30.1", features = ["abi3-py313"] }
+
+[profile.release]
+lto = true
+codegen-units = 1

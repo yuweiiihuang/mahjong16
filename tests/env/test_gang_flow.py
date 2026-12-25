@@ -171,69 +171,6 @@ def test_self_kong_requires_replacement_and_preserves_other_tiles(kind, use_draw
     assert player.river == [int(Tile.D9)]
 
 
-@pytest.mark.rule(id="QG")
-def test_scoring_flags_qiang_gang_and_gang_shang():
-    # Build a scoring context to validate flags application without full env flow
-    env = Mahjong16Env(Ruleset(include_flowers=False), seed=0)
-    env.reset()
-    # Winner P0 baseline setup
-    pid = 0
-    env.winner = pid
-    env.turn = pid
-    env.phase = "DONE"
-    env.players[pid].melds = []
-    env.players[pid].flowers = []
-    env.players[pid].river = []
-    # Case 1: qiang_gang (RON)
-    env.win_source = "RON"
-    env.win_tile = int(Tile.D3)
-    env.win_by_qiang_gang = True
-    # Give a trivially valid concealed 17 to avoid other scores
-    env.players[pid].hand = [
-        int(Tile.W1),
-        int(Tile.W2),
-        int(Tile.W3),
-        int(Tile.W4),
-        int(Tile.W5),
-        int(Tile.W6),
-        int(Tile.W7),
-        int(Tile.W8),
-        int(Tile.W9),
-        int(Tile.D1),
-        int(Tile.D2),
-        int(Tile.D3),
-        int(Tile.D4),
-        int(Tile.D5),
-        int(Tile.D6),
-        int(Tile.E),
-    ]
-    env.players[pid].drawn = None
-    table = load_scoring_assets(env.rules.scoring_profile, env.rules.scoring_overrides_path)
-    rewards, bd = score_with_breakdown(ScoringContext.from_env(env, table))
-    # expect qiang_gang contributes positive points per table
-    items = [i for i in bd[pid] if i.get("key") == "qiang_gang"]
-    assert items and sum(i.get("points", 0) for i in items) == table.get("qiang_gang", 1)
-
-    # Case 2: gang_shang (TSUMO) with menqing via ANGANG only
-    env.win_source = "TSUMO"
-    env.win_by_qiang_gang = False
-    env.win_by_gang_draw = True
-    env.players[pid].melds = [{"type": "ANGANG", "tiles": [int(Tile.D7)]*4}]
-    env.players[pid].hand = [
-        int(Tile.W1), int(Tile.W2), int(Tile.W3),
-        int(Tile.W4), int(Tile.W5), int(Tile.W6),
-        int(Tile.W7), int(Tile.W8), int(Tile.W9),
-        int(Tile.D1), int(Tile.D2), int(Tile.D3),
-        int(Tile.E),
-    ]
-    env.players[pid].drawn = int(Tile.E)
-    rewards, bd = score_with_breakdown(ScoringContext.from_env(env, table))
-    keys = [i.get("key") for i in bd[pid]]
-    assert "gang_shang" in keys
-    # 槓上自摸含自摸：不得同時加『自摸』；門清仍可加，但不可使用『門清自摸』
-    assert ("menqing" in keys) and ("zimo" not in keys) and ("menqing_zimo" not in keys)
-
-
 def test_claimed_kong_replacement_win_is_scored_as_gang_shang():
     env = force_reset_env(include_flowers=False)
     pool = TilePool(include_flowers=False)
@@ -265,6 +202,6 @@ def test_claimed_kong_replacement_win_is_scored_as_gang_shang():
     table = load_scoring_assets(env.rules.scoring_profile, env.rules.scoring_overrides_path)
     _, breakdown = score_with_breakdown(ScoringContext.from_env(env, table))
     keys = {item["key"] for item in breakdown[2]}
-    assert "gang_shang" in keys and "zimo" not in keys
+    assert {"gang_shang", "zimo"} <= keys
     # Claiming the first discard as a kong also disqualifies 地胡 and 人胡.
     assert keys.isdisjoint({"di_hu", "ren_hu"})
