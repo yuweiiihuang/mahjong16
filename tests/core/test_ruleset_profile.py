@@ -82,8 +82,36 @@ def test_missing_profile_is_not_replaced_by_common(profiles: Path) -> None:
     ('{"include_flowers": false,}', "not valid JSON"),
     ('{"include_flower": false}', "unknown settings: include_flower"),
     ("[]", "must be a JSON object"),
+    ('{"include_flowers": "flase"}', "include_flowers must be true or false, not 'flase'"),
+    ('{"enable_flower_wins": 2}', "enable_flower_wins must be true or false"),
+    ('{"dead_wall_mode": "gang_plus_1"}', "dead_wall_mode must be 'fixed' or 'gang_plus_one'"),
+    ('{"dead_wall_base": "十六"}', "dead_wall_base must be a whole number"),
+    ('{"dead_wall_base": 16.5}', "dead_wall_base must be a whole number"),
+    ('{"dead_wall_base": -1}', "dead_wall_base must be a whole number"),
 ])
 def test_broken_profile_is_reported(profiles: Path, content: str, message: str) -> None:
     (profiles / "house.json").write_text(content, encoding="utf-8")
     with pytest.raises(ValueError, match=message):
         Ruleset(rule_profile="house")
+
+
+@pytest.mark.parametrize("settings", [
+    {"randomize_seating_and_dealer": "maybe"},
+    {"enable_wind_flower_scoring": []},
+    {"dead_wall_mode": "none"},
+    {"dead_wall_base": True},
+])
+def test_unusable_argument_is_reported(settings: dict) -> None:
+    with pytest.raises(ValueError, match=next(iter(settings))):
+        Ruleset(**settings)
+
+
+def test_written_out_values_and_nulls_keep_their_meaning(profiles: Path) -> None:
+    (profiles / "house.json").write_text(json.dumps({
+        "include_flowers": "off", "enable_flower_wins": 0, "enable_wind_flower_scoring": None,
+        "dead_wall_mode": " Gang_Plus_One ", "dead_wall_base": "20",
+    }), encoding="utf-8")
+    rules = Ruleset(rule_profile="house")
+    assert rules.include_flowers is False and rules.enable_flower_wins is False
+    assert rules.enable_wind_flower_scoring is True
+    assert (rules.dead_wall_mode, rules.dead_wall_base) == ("gang_plus_one", 20)
