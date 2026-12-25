@@ -4,7 +4,7 @@ from copy import deepcopy
 from app.hand_store import HandStore
 from app.ai_history import seat_ai_history
 from app.web_view import relative_snapshot
-from domain.gameplay.recording import engine_version, replay_hand
+from domain.gameplay.recording import is_compatible, replay_hand
 from domain.scoring.score_types import ScoringTable
 
 
@@ -24,12 +24,13 @@ def viewer_seat(document: dict, player_id: str, *, current: bool = False) -> int
 
 
 def can_resume(document: dict, store: HandStore, player_id: str) -> bool:
-    """Reject obsolete table heads, expired tables and incompatible engine versions."""
+    """Reject obsolete table heads, expired tables, other rules versions and failed replays."""
     recovery = document['metadata'].get('recovery', {})
     reasons = (None, 'server_restart')
     if document['metadata']['source'] == 'practice':
         reasons += ('replaced_by_resume', 'session_expired')
-    if (recovery.get('version') != 1 or document['engine_version'] != engine_version()
+    if (recovery.get('version') != 1 or not is_compatible(document)
+            or document['hand_id'] in store.failed_replays
             or document.get('interruption_reason') not in reasons
             or store.latest_hand_id(document['metadata']['table_id']) != document['hand_id']):
         return False
@@ -46,19 +47,24 @@ def _player_names(players: list[dict]) -> list[str]:
             zip(players, ['電腦玩家', '陳予安', '林小滿', '周子墨'])]
 
 
-def head_is_resumable(head: dict, version: str) -> bool:
+def _head_is_compatible(head: dict) -> bool:
+    """Check saved versions, and any replay that already gave another result."""
+    return (head['recovery_version'] == 1 and is_compatible(head)
+            and not head['failed_replay'])
+
+
+def head_is_resumable(head: dict) -> bool:
     """Check the saved summary before offering to load its full record."""
     reasons = (None, 'server_restart')
     if head['source'] == 'practice':
         reasons += ('replaced_by_resume', 'session_expired')
-    return (head['current_participant'] and head['recovery_version'] == 1
-            and head['engine_version'] == version and head['reason'] in reasons)
+    return (head['current_participant'] and _head_is_compatible(head)
+            and head['reason'] in reasons)
 
 
 def session_summary(head: dict) -> dict:
     """Describe one durable session without disclosing any concealed game state."""
     names = _player_names(head['current_players'] or head['players'])
-    version = engine_version()
     return {
         'id': head['table_id'], 'hand_id': head['hand_id'], 'players': names,
         'source': head['source'], 'room_code': head['room_code'],
@@ -66,14 +72,14 @@ def session_summary(head: dict) -> dict:
         'started_at': head['session_started'], 'round': head['round'],
         'completed_hands': head['completed_hands'],
         'has_recovery': head['recovery_version'] is not None,
-        'incompatible': (head['recovery_version'] is not None and
-                         (head['recovery_version'] != 1 or head['engine_version'] != version)),
+        'incompatible': (head['recovery_version'] is not None
+                         and not _head_is_compatible(head)),
         'established': head['completed_hands'] > 0,
         'done': head['status'] == 'completed',
         'totals': head['totals_after'] or head['totals_before'],
         'quan_feng': head['quan_feng'], 'dealer': head['dealer'],
         'seat_winds': head['seat_winds'],
-        'resumable': head_is_resumable(head, version),
+        'resumable': head_is_resumable(head),
     }
 
 
@@ -108,7 +114,7 @@ def session_statistics(store: HandStore, player_id: str, table_id: str) -> dict:
             'win_source': result['win_source'], 'payments': result['payments'],
             'tai': result['tai'][winner] if winner is not None else None,
             'players': _player_names(hand['players']), 'ai': usage,
-            'replayable': hand['participant'] and hand['engine_version'] == engine_version(),
+            'replayable': hand['participant'] and is_compatible(hand),
         })
     count = len(records)
     for seat in seats:
@@ -141,8 +147,7 @@ def history(store: HandStore, player_id: str) -> list[dict]:
             'win_source': result['win_source'] if result else None,
             'tai': result['tai'][winner] if winner is not None else None,
             'payment': result['payments'][seat] if result else None,
-            'replayable': document['status'] == 'completed' and
-                          document['engine_version'] == engine_version(),
+            'replayable': document['status'] == 'completed' and is_compatible(document),
             'resumable': can_resume(document, store, player_id),
         })
     return items

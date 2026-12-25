@@ -55,6 +55,13 @@
   - 範例：
     - `python scripts/eval_league.py --hands 1 greedy random rulebot auto --matches 1 --seed 1 --quiet`
 
+## fixed_hands.py
+- 用途：維護檢查[規則版本](../docs/release.md#規則版本)的固定牌局。
+- 基本用法：
+  - `python scripts/fixed_hands.py update`：換規則版本後，重跑並存下新結果。
+  - `python scripts/fixed_hands.py add <名稱> <說明> hand.json`：加入一局 `app.replay record` 錄下的牌。
+  - `python scripts/fixed_hands.py check <hands.json> <cases.json>`：和較早提交的兩個檔案比較，CI 使用。
+
 ## bench_sim.py
 - 用途：以指定 bot 與規則進行大量自動模擬，量測環境與（可選的）計分效能。
 - 基本用法：

@@ -155,7 +155,7 @@ def test_multiple_resets_preserve_old_records_and_exact_presets():
 
 
 @pytest.mark.parametrize(
-    "field", ["engine_version", "format_version", "wall", "step", "settlement"],
+    "field", ["rules_version", "format_version", "wall", "step", "settlement"],
 )
 def test_replay_rejects_changed_records(field):
     recorder = HandRecorder()
@@ -163,7 +163,7 @@ def test_replay_rejects_changed_records(field):
     env.reset()
     env.step(next(a for a in env.legal_actions() if a["type"] == "DISCARD"))
     document = deepcopy(recorder.document())
-    if field in ("engine_version", "format_version"):
+    if field in ("rules_version", "format_version"):
         document[field] = "wrong"
     elif field == "wall":
         document["setup"]["wall"][0] = -1
@@ -172,6 +172,18 @@ def test_replay_rejects_changed_records(field):
     else:
         document["settlement"] = {"payments": [1, 0, 0, 0]}
     with pytest.raises(ValueError):
+        replay_hand(document)
+
+
+def test_only_the_rules_version_decides_whether_other_code_can_replay_a_record():
+    recorder = HandRecorder()
+    env = Mahjong16Env(Ruleset(), seed=7, recorder=recorder)
+    env.reset()
+    env.step(next(a for a in env.legal_actions() if a["type"] == "DISCARD"))
+    document = {**recorder.document(), "engine_version": "another build"}
+    assert private_state(replay_hand(document)) == private_state(env)
+    del document["rules_version"]
+    with pytest.raises(ValueError, match="規則版本"):
         replay_hand(document)
 
 

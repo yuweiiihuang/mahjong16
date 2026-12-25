@@ -84,7 +84,7 @@ docker compose up -d --no-build --pull never --wait web
 
 換容器時，Compose project 名稱相同就會接回原本的 `hand-records` 資料卷。
 `docker compose down` 會保留資料卷。加上 `-v` 就會一起刪除。
-對局能否接續取決於牌譜和引擎版本，見 [網頁續局與重播](hand-recording.md#網頁續局與重播)。
+對局能否接續取決於規則版本，見 [網頁續局與重播](hand-recording.md#網頁續局與重播)。
 
 ## 備份與還原
 
