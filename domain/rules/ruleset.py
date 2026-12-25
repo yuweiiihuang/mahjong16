@@ -82,12 +82,7 @@ class Ruleset:
 
     def __post_init__(self) -> None:
         profile_name = (self.rule_profile or "common").strip() or "common"
-        profile = {}
-        try:
-            profile = load_rule_profile(profile_name)
-        except FileNotFoundError:
-            if profile_name != "common":
-                profile = load_rule_profile("common")
+        profile = load_rule_profile(profile_name)
 
         profile_include = profile.get("include_flowers")
         if self.include_flowers is None:
@@ -183,57 +178,53 @@ def _coerce_int(value: Any, default: int) -> int:
 
 @lru_cache(maxsize=16)
 def load_rule_profile(profile_name: str) -> dict[str, Any]:
+    """Load a rule profile, refusing one that would not apply as written.
+
+    Args:
+      profile_name: File name without `.json`; an empty name means `common`.
+
+    Raises:
+      FileNotFoundError: When no file has that name.
+      ValueError: When the file is not valid JSON or has an unknown setting.
+    """
     profile_key = (profile_name or "common").strip() or "common"
-    candidates = _candidate_rule_paths(profile_key)
-    seen: set[Path] = set()
-    for path in candidates:
-        if not path or path in seen:
-            continue
-        seen.add(path)
-        if not path.is_file():
-            continue
-        try:
-            with path.open("r", encoding="utf-8") as handle:
-                data = json.load(handle)
-        except Exception:
-            continue
-        profile = _extract_rule_profile(data, profile_key)
-        if isinstance(profile, Mapping):
-            return dict(profile)
-    raise FileNotFoundError(f"Rule profile '{profile_key}' not found under configs/rules/profiles.")
+    path = next((p for p in _candidate_rule_paths(profile_key) if p.is_file()), None)
+    if path is None:
+        raise FileNotFoundError(
+            f"Rule profile '{profile_key}' not found under configs/rules/profiles.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"Rule profile {path} is not valid JSON: {error}") from error
+    profile = _extract_rule_profile(data, profile_key)
+    if not isinstance(profile, Mapping):
+        raise ValueError(f"Rule profile {path} must be a JSON object.")
+    settings = {key: value for key, value in profile.items() if key != "_comment"}
+    unknown = sorted(settings.keys() - _RULE_PROFILE_KEYS)
+    if unknown:
+        raise ValueError(f"Rule profile {path} has unknown settings: {', '.join(unknown)}")
+    return settings
 
 
 def _candidate_rule_paths(profile_name: str) -> list[Path]:
-    root = _project_root()
-    configs_dir = root / "configs"
-    rules_dir = configs_dir / "rules"
-    profiles_dir = rules_dir / "profiles"
-    paths = [profiles_dir / f"{profile_name}.json", rules_dir / f"{profile_name}.json"]
-    if profile_name != "common":
-        paths.extend([
-            profiles_dir / "common.json",
-            rules_dir / "common.json",
-        ])
-    # Legacy fallback (flat configs/<profile>.json) for early exports
-    paths.append(configs_dir / f"{profile_name}.json")
-    if profile_name != "common":
-        paths.append(configs_dir / "common.json")
-    return paths
+    configs_dir = _project_root() / "configs"
+    return [
+        configs_dir / "rules" / "profiles" / f"{profile_name}.json",
+        configs_dir / "rules" / f"{profile_name}.json",
+        # Legacy flat layout (configs/<profile>.json) for early exports.
+        configs_dir / f"{profile_name}.json",
+    ]
 
 
-def _extract_rule_profile(data: Any, profile_name: str) -> Mapping[str, Any] | None:
+def _extract_rule_profile(data: Any, profile_name: str) -> Any:
+    """Return the named entry of a multi-profile file, or the whole file."""
     if isinstance(data, Mapping):
         profiles = data.get("profiles")
-        if isinstance(profiles, Mapping):
-            candidate = profiles.get(profile_name)
-            if isinstance(candidate, Mapping):
-                return candidate
-        direct = data.get(profile_name)
-        if isinstance(direct, Mapping):
-            return direct
-        if data.keys() and set(map(str, data.keys())).issubset(_RULE_PROFILE_KEYS):
-            return data
-    return None
+        if isinstance(profiles, Mapping) and profile_name in profiles:
+            return profiles[profile_name]
+        if profile_name in data:
+            return data[profile_name]
+    return data
 
 
 def _project_root() -> Path:

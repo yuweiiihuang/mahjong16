@@ -1,6 +1,24 @@
 from __future__ import annotations
 
-from domain.rules import Ruleset, load_rule_profile
+import json
+from pathlib import Path
+
+import pytest
+
+from domain.rules import Ruleset, load_rule_profile, ruleset
+
+PROFILES = Path(__file__).resolve().parents[2] / "configs/rules/profiles"
+
+
+@pytest.fixture
+def profiles(tmp_path, monkeypatch) -> Path:
+    """Point profile loading at an empty folder, away from the shipped files."""
+    folder = tmp_path / "configs/rules/profiles"
+    folder.mkdir(parents=True)
+    monkeypatch.setattr(ruleset, "_project_root", lambda: tmp_path)
+    load_rule_profile.cache_clear()
+    yield folder
+    load_rule_profile.cache_clear()
 
 
 def test_ruleset_loads_common_profile_defaults() -> None:
@@ -39,3 +57,33 @@ def test_ruleset_overrides_profile_values() -> None:
     assert rules.randomize_seating_and_dealer is True
     assert rules.enable_wind_flower_scoring is False
     assert rules.enable_flower_wins is False
+
+
+def test_copied_custom_profile_applies_with_its_comment(profiles: Path) -> None:
+    custom = json.loads((PROFILES / "custom.json").read_text(encoding="utf-8"))
+    assert "_comment" in custom
+    custom.update(include_flowers=False, dead_wall_base=20)
+    (profiles / "house.json").write_text(json.dumps(custom), encoding="utf-8")
+
+    assert "_comment" not in load_rule_profile("house")
+    rules = Ruleset(rule_profile="house")
+    assert rules.include_flowers is False
+    assert rules.dead_wall_base == 20
+    assert Ruleset(rule_profile="house", dead_wall_base=8).dead_wall_base == 8
+
+
+def test_missing_profile_is_not_replaced_by_common(profiles: Path) -> None:
+    (profiles / "common.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="house"):
+        Ruleset(rule_profile="house")
+
+
+@pytest.mark.parametrize(("content", "message"), [
+    ('{"include_flowers": false,}', "not valid JSON"),
+    ('{"include_flower": false}', "unknown settings: include_flower"),
+    ("[]", "must be a JSON object"),
+])
+def test_broken_profile_is_reported(profiles: Path, content: str, message: str) -> None:
+    (profiles / "house.json").write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        Ruleset(rule_profile="house")

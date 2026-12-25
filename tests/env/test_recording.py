@@ -197,3 +197,13 @@ def test_replay_restores_the_wall_opener():
     replay = replay_hand(document)
     assert replay.opener_pid == 1
     assert replay.men_feng == env.men_feng
+
+
+def test_replay_does_not_need_the_recorded_profile_file():
+    recorder = HandRecorder()
+    Mahjong16Env(Ruleset(include_flowers=False), seed=7, recorder=recorder).reset()
+    document = json.loads(json.dumps(recorder.document()))
+    document["rules"]["rule_profile"] = "deleted-house-rules"
+    replay = replay_hand(document)
+    assert replay.rules.include_flowers is False
+    assert replay.rules.rule_profile == "deleted-house-rules"
