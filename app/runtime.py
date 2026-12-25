@@ -8,6 +8,7 @@ from domain.scoring.engine import compute_payments, score_with_breakdown
 from domain.scoring.score_types import ScoringContext, ScoringTable
 from domain.tiles import tile_sort_key
 
+from app.episode import observation
 from app.table import TableManager
 from app.session.ports import (
     HandSummaryPort,
@@ -112,7 +113,7 @@ def _resolve_winds(
 
 
 class SessionService:
-    """High level orchestration for Mahjong16 demo sessions."""
+    """High level orchestration for Mahjong16 sessions."""
 
     def __init__(
         self,
@@ -161,7 +162,7 @@ class SessionService:
         self._session_finalized = False
 
     def run(self) -> List[Dict[str, Any]]:
-        """Execute a complete demo session and return per-hand summaries."""
+        """Execute a complete session and return per-hand summaries."""
 
         self._notify_session_start()
         hand_idx = 0
@@ -213,7 +214,7 @@ class SessionService:
                 return session_complete
 
             strategy = self.strategies[obs.get("player")]
-            act = strategy.choose(obs)
+            act = strategy.choose(observation(self.env, obs["player"]))
             action_type = (act.get("type") or "").upper()
             acting_pid = obs.get("player")
             discarded_tile = act.get("tile") if action_type == "DISCARD" else None
