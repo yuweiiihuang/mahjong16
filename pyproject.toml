@@ -6,6 +6,7 @@ license = "MIT"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "mahjong16-engine",
     "numpy>=2.3.3",
     "rich>=14.1.0",
 ]
@@ -14,6 +15,10 @@ dependencies = [
 dev = [
     "pytest>=8",
 ]
+
+[tool.uv.sources]
+# Built from this checkout and installed as a normal package, so images need no Rust sources.
+mahjong16-engine = { path = "engine" }
 
 [build-system]
 requires = ["hatchling>=1.27"]

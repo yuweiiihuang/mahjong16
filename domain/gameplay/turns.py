@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from ..tiles import is_flower
-from ..rules.hands import is_win_16, waits_after_discard_17
+from ..rules.hands import is_win_16, waits_after_discard_17, waits_for_hand_16
 from .game_types import Action, Observation
 
 if TYPE_CHECKING:
@@ -77,6 +77,11 @@ class TurnLoopMixin:
                 for candidate in self._ting_candidates(pid)
             )
             assert valid, "宣告聽需指定合法棄牌"
+            me = self.players[pid]
+            # The drawn tile is held apart, so before the first discard me.hand is still the deal.
+            # The dealer is dealt a tile more and has to discard to become ready.
+            from_deal = not me.river and (pid == self.dealer_pid or bool(
+                waits_for_hand_16(me.hand, me.melds, self.rules, exclude_exhausted=False)))
         if src == "drawn":
             assert self.players[pid].drawn == tile, "丟牌來源為 drawn，但牌不相符"
             self.players[pid].drawn = None
@@ -95,7 +100,8 @@ class TurnLoopMixin:
         if a_type == "TING":
             self.players[pid].declared_ting = True
             self.players[pid].ting_declared_at = self.discard_count
-            self.players[pid].ting_declared_open_melds = self.total_open_melds
+            self.players[pid].ting_declared_calls = sum(len(p.melds) for p in self.players)
+            self.players[pid].ting_from_deal = from_deal
         self.phase = "REACTION"
         self.reaction_queue = [
             self.seating_order[(self._seat_index.get(pid, 0) + i) % self.rules.n_players]
@@ -250,6 +256,8 @@ class TurnLoopMixin:
         while self._can_draw_from_wall():
             t = self.wall.pop()
             if is_flower(t) and self.rules.include_flowers:
+                # 槓上開花 counts a flower's replacement like a kong's.
+                self._recent_gang_draw_pid = pid
                 if self._handle_flower_draw(pid, t):
                     return
                 continue
