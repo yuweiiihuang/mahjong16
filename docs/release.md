@@ -24,8 +24,9 @@
 標籤和版本號不同、變更紀錄缺項、提交不在 `main` 或任何測試失敗時，都不會發布。已發布的版本不能覆寫，
 有問題就發下一版。
 
-第一次發布後，映像預設是私人的。到 GitHub 的套件設定把 `mahjong16` 改成公開，別人才能下載。
-公開後不能再改回私人。
+映像發布後就是公開的，不登入也能下載，也不能再改回私人。由 GitHub Actions 建立的套件會
+[沿用儲存庫的可見度](https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions#default-permissions-and-access-settings-for-packages-modified-through-workflows)，
+不必另外設定。
 
 ## 映像內容
 
