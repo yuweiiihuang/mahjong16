@@ -29,6 +29,8 @@
 ## Task-Specific References
 - For rule or scoring behavior, read `docs/rules/README.md` and mark tests with
   `@pytest.mark.rule(id=...)` for the section they check.
+- When a change alters play, scoring results or the recorded state, raise `RULES_VERSION` as
+  described in `docs/release.md`; comments and refactors keep it.
 - For Docker deployment, backup, or version upgrades, read `docs/docker.md`.
 - Before changing the version, `CHANGELOG.md`, or publishing, read `docs/release.md`.
 - For authentication changes, read `docs/pocket-id.md` for individual accounts or

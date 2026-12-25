@@ -16,6 +16,7 @@
 1. 安裝 Python 3.13+、`uv` 和 Node.js 22，在專案目錄執行 `uv sync --locked`。需要的編譯工具見
    [直接用 Python 執行](README.md#直接用-python-執行)。
 2. 修改程式並補上測試。規則和計分的依據見[場規規格](docs/rules/README.md)，程式結構見[文件索引](docs/README.md#程式結構)。
+   結果會改變時，照[規則版本](docs/release.md#規則版本)換版本並更新固定牌局。
 3. 執行測試。
 
    ```bash

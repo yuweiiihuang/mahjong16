@@ -222,9 +222,10 @@ def test_unknown_recovery_version_cannot_silently_replace_a_saved_deal(tmp_path)
         assert len(stored_hands(store.path)) == 1
 
 
+@pytest.mark.parametrize('reason', ['before_rules_versions', 'replay_differs'])
 @pytest.mark.parametrize('other_unfinished', [False, True])
 def test_incompatible_selected_practice_can_explicitly_open_a_new_table(
-        tmp_path, other_unfinished):
+        tmp_path, other_unfinished, reason):
     with server(tmp_path / 'hands.sqlite3', waiting=True) as (address, handler, store):
         _, initial, cookie = call(address, '/api/state')
         cookie = cookie.split(';')[0]
@@ -234,7 +235,10 @@ def test_incompatible_selected_practice_can_explicitly_open_a_new_table(
         document = table.env.recorder.document()
         metadata = deepcopy(table.env.recorder.metadata)
         player_id = metadata['players'][0]['player_id']
-        document['engine_version'] = 'previous-engine-version'
+        if reason == 'before_rules_versions':
+            del document['rules_version']
+        else:
+            document['final_hash'] = 'other result'
         store.save(document, metadata)
         original = store.player_records(player_id, hand_id=document['hand_id'])[0]
         handler.sessions.clear()

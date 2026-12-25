@@ -16,7 +16,7 @@ from uuid import uuid4
 from domain.gameplay.recording import HandRecorder
 
 if TYPE_CHECKING:
-    from domain.gameplay.game_env import MahjongEnvironment
+    from domain.gameplay.game_env import Mahjong16Env
 
 
 class RecordingError(RuntimeError):
@@ -69,6 +69,8 @@ class HandStore:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lock = threading.Lock()
         self.closed = False
+        # Hands this process replayed to a different result. A later build may verify them.
+        self.failed_replays: set[str] = set()
         self.owner = (self.path.parent / (self.path.name + '.lock')).open('a+b')
         self.owner.seek(0)
         if not self.owner.read(1):
@@ -173,7 +175,8 @@ class HandStore:
         query = '''SELECT h.hand_id, h.table_id, h.started_at,
             json_extract(h.document, '$.metadata.hand_index') AS round,
             json_extract(h.document, '$.status') AS status,
-            json_extract(h.document, '$.engine_version') AS engine_version,
+            json_extract(h.document, '$.format_version') AS format_version,
+            json_extract(h.document, '$.rules_version') AS rules_version,
             json_extract(h.document, '$.metadata.recovery.version') AS recovery_version,
             h.reason,
             json_extract(h.document, '$.metadata.players') AS players,
@@ -227,6 +230,7 @@ class HandStore:
             for key in ('players', 'totals_before', 'totals_after', 'result', 'seat_winds',
                         'seat_events', 'current_players', 'ai_levels', 'ai_failures', 'decisions'):
                 item[key] = json.loads(item[key]) if item[key] is not None else None
+            item['failed_replay'] = item['hand_id'] in self.failed_replays
             events = [event for event in item['seat_events'] or []
                       if item['status'] != 'completed' or event['after_seq'] < item['step_count']]
             item['participant'] = any(player.get('player_id') == player_id
@@ -346,16 +350,16 @@ class PersistentHandRecorder(HandRecorder):
         self.failure = False
         self.recovery = recovery
 
-    def begin(self, env: MahjongEnvironment) -> None:
+    def begin(self, env: Mahjong16Env) -> None:
         self.records.clear()  # Only the current hand stays in memory; SQLite retains old hands.
         super().begin(env)
 
-    def initialized(self, env: MahjongEnvironment) -> None:
+    def initialized(self, env: Mahjong16Env) -> None:
         super().initialized(env)
         if not env.done:
             self.persist()
 
-    def after_step(self, env: MahjongEnvironment, step: dict, result: tuple) -> None:
+    def after_step(self, env: Mahjong16Env, step: dict, result: tuple) -> None:
         super().after_step(env, step, result)
         self.metadata['decisions'].append({
             'seq': step['seq'], 'at': _now(), **self.step_context,
@@ -364,7 +368,7 @@ class PersistentHandRecorder(HandRecorder):
         if not env.done:
             self.persist()
 
-    def before_step(self, env: MahjongEnvironment, action: dict, pid: int | None) -> dict:
+    def before_step(self, env: Mahjong16Env, action: dict, pid: int | None) -> dict:
         if self.failure:
             raise RecordingError('牌譜保存失敗，本桌已暫停；請聯絡管理者。')
         return super().before_step(env, action, pid)

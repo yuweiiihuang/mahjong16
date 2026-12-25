@@ -13,11 +13,22 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # The rules check compares with the parent commit.
       - uses: astral-sh/setup-uv@v6
       - name: Install locked dependencies
         run: uv sync --locked
       - name: Python tests
         run: uv run --locked pytest -q
+      - name: Changed results need a new rules version
+        run: |
+          hands=tests/rules_version/hands.json
+          cases=tests/scoring/cases.json
+          if git cat-file -e "HEAD^1:$hands"; then
+            git show "HEAD^1:$hands" > "$RUNNER_TEMP/hands.json"
+            git show "HEAD^1:$cases" > "$RUNNER_TEMP/cases.json"
+            uv run --locked python scripts/fixed_hands.py check "$RUNNER_TEMP/hands.json" "$RUNNER_TEMP/cases.json"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22

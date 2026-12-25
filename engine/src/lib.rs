@@ -133,7 +133,7 @@ fn score_hand(
 #[pymodule]
 fn mahjong16_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("AWARDS", KEYS.to_vec())?;
-    // Hand records identify the rules by this text, since the installed package has no sources.
+    // Hand records fingerprint the code by this text, since the installed package has no sources.
     m.add(
         "SOURCE",
         concat!(
