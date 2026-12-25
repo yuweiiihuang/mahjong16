@@ -3,12 +3,12 @@ from copy import deepcopy
 
 import pytest
 
-from domain import Mahjong16Env
 from domain.rules import Ruleset
+from tests.helpers.table import EditableEnv
 
 
 def claim_env(**options):
-    env = Mahjong16Env(Ruleset(include_flowers=False, allow_hu=False,
+    env = EditableEnv(Ruleset(include_flowers=False, allow_hu=False,
                               randomize_seating_and_dealer=False, **options), seed=42)
     env.reset()
     for player in env.players:
@@ -27,7 +27,6 @@ def test_upstream_kong_is_forbidden_but_other_seats_can_kong(order):
     for offset in (1, 2, 3):
         env = claim_env()
         env.seating_order = order
-        env._seat_index = {pid: index for index, pid in enumerate(order)}
         source, target = order[0], order[offset]
         env.turn = source
         env.players[source].hand = [1]
@@ -37,44 +36,38 @@ def test_upstream_kong_is_forbidden_but_other_seats_can_kong(order):
         assert {'type': 'PONG'} in actions
         assert ({'type': 'GANG'} in actions) is (offset != 1)
         if offset == 1:
-            before = deepcopy([p.as_dict() for p in env.players])
-            with pytest.raises(AssertionError):
+            before = deepcopy(env.players)
+            with pytest.raises(ValueError):
                 env.step({'type': 'GANG'})  # Default reaction actor cannot bypass the rule.
-            assert [p.as_dict() for p in env.players] == before
-            assert env.claims == [] and env.reaction_responses == {}
+            assert env.players == before and env.reaction_responses == {}
 
 
 @pytest.mark.rule(id="CPG-KAKAN")
-@pytest.mark.parametrize('supplement', [False, True])
-def test_pong_cannot_add_kong_until_next_normal_draw(supplement):
+def test_no_kong_after_a_pong_until_the_next_draw():
     env = claim_env()
     env.players[0].hand = [1]
-    env.players[1].hand = [1, 1, 1, 8] + ([5] * 4 if supplement else [])
+    env.players[1].hand = [1, 1, 1, 8] + [5] * 4
     env.step({'type': 'DISCARD', 'tile': 1, 'from': 'hand'})
     env.step({'type': 'PONG'}, pid=1)
-    if supplement:
-        env.step({'type': 'ANGANG', 'tile': 5})
-        assert env.players[1].drawn is not None
-    assert env.players[1].pong_waiting_draw
-    assert {'type': 'KAKAN', 'tile': 1} not in env.legal_actions(1)
-    before = deepcopy(env.players[1].as_dict())
-    with pytest.raises(AssertionError):
-        env.step({'type': 'KAKAN', 'tile': 1})
-    assert env.players[1].as_dict() == before
+    before = deepcopy(env.players)
+    kongs = [{'type': 'KAKAN', 'tile': 1}, {'type': 'ANGANG', 'tile': 5}]
+    for kong in kongs:
+        assert kong not in env.legal_actions(1)
+        with pytest.raises(ValueError):
+            env.step(kong)
+    assert env.players == before
     env.step({'type': 'DISCARD', 'tile': 8, 'from': 'hand'})
     while True:
         while env.phase == 'REACTION':
             env.step({'type': 'PASS'})
         if env.turn == 1:
             break
-        assert env.players[1].pong_waiting_draw
         env.step({'type': 'DISCARD', 'tile': env.players[env.turn].drawn, 'from': 'drawn'})
-    assert not env.players[1].pong_waiting_draw
-    assert {'type': 'KAKAN', 'tile': 1} in env.legal_actions(1)
+    assert all(kong in env.legal_actions(1) for kong in kongs)
 
 
 @pytest.mark.rule(id="CPG-CHI")
-def test_chi_blocks_all_copies_for_one_discard_and_resets_next_hand():
+def test_chi_blocks_all_copies_for_one_discard():
     env = claim_env()
     env.players[0].hand = [2]
     env.players[1].hand = [0, 1, 2, 2, 3]
@@ -84,18 +77,13 @@ def test_chi_blocks_all_copies_for_one_discard_and_resets_next_hand():
     assert env._obs(0)['blocked_discards'] == []
     assert not any(a['type'] in ('DISCARD', 'TING') and a['tile'] == 2
                    for a in env.legal_actions(1))
-    before = deepcopy(env.players[1].as_dict())
+    before = deepcopy(env.players)
     for kind in ('DISCARD', 'TING'):
-        with pytest.raises(AssertionError):
+        with pytest.raises(ValueError):
             env.step({'type': kind, 'tile': 2, 'from': 'hand'})
-        assert env.players[1].as_dict() == before
+        assert env.players == before
     env.step({'type': 'DISCARD', 'tile': 3, 'from': 'hand'})
-    assert env.players[1].chi_discard_lock is None
-    assert 2 in env._legal_discards(1)
-    env.players[1].chi_discard_lock = 2
-    env.players[1].pong_waiting_draw = True
-    env.reset()
-    assert all(p.chi_discard_lock is None and not p.pong_waiting_draw for p in env.players)
+    assert env._obs(1)['blocked_discards'] == []
 
 
 @pytest.mark.rule(id="CPG-CHI")

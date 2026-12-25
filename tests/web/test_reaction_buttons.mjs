@@ -371,3 +371,49 @@ test('opponent wins remain visible before settlement at fast pace and in multipl
   assert.deepEqual(events,['cue',1800,'result'],
     'derive wins from the final result even without a display event, and do not repeat');
 });
+
+test('a choice that lets a win go needs 過水, and 返回 takes the place of the pressed button', () => {
+  const node = () => ({dataset:{},setAttribute() {},replaceWith(...others) {
+    target.children.splice(target.children.indexOf(this),1,...others);
+  }});
+  const target = {dataset:{},children:[],append(...added) { this.children.push(...added); },
+    replaceChildren() { this.children = []; }};
+  const sent = [];
+  const ctx = appContext({
+    state:{phase:'REACTION',round:1,rivers:[],hand:[1,1],last_discard:{pid:3,tile:1},
+      legal_actions:[{type:'PASS'},{type:'PONG'},{type:'HU'}],blocks_win:['PASS','PONG']},
+    selected:null,busy:false,tingMode:false,tingPassed:false,playbackFrame:null,chiSelection:null,
+    pendingReaction:null,roomMode:false,tableView:{previewDiscard() {}},
+    labels:{PONG:'碰',HU:'胡',PASS:'過'},$:() => target,document:{createElement:node},
+    renderHand() {},render() {},present() {},toast() {},beep() {},
+    request:async (path,move) => { if (move) sent.push(move.type); return ctx.state; },
+  });
+  vm.runInContext(handlers + source.slice(source.indexOf('function renderActions('),
+    source.indexOf('function uniqueTingOptions(')), ctx);
+  vm.runInContext(source.slice(source.indexOf('async function perform('),
+    source.indexOf('async function newGame(')), ctx);
+  const shown = () => target.children.map(button => button.textContent);
+  const press = text => target.children.find(button => button.textContent === text).onclick();
+  ctx.renderActions();
+  press('過');
+  assert.deepEqual(shown(), ['碰','胡','過水','返回']);
+  press('返回');
+  assert.deepEqual(shown(), ['碰','胡','過']);
+  press('碰');
+  assert.deepEqual(shown(), ['過水','返回','胡','過']);
+  assert.deepEqual(sent, []);
+  press('過水');
+  assert.deepEqual(sent, ['PONG']);
+  ctx.busy = false;
+  // Discarding instead of a self-drawn win has no button of its own to replace.
+  ctx.state = {phase:'TURN',round:1,rivers:[],hand:[1,1],drawn:4,
+    legal_actions:[{type:'HU',source:'TSUMO'},{type:'DISCARD',tile:4,from:'drawn'}],
+    blocks_win:['DISCARD']};
+  ctx.renderActions();
+  ctx.perform({type:'DISCARD',tile:4,from:'drawn'});
+  assert.deepEqual(shown(), ['自摸','過水','返回']);
+  ctx.state = {...ctx.state,hand:[2,2]};
+  ctx.renderActions();
+  assert.deepEqual(shown(), ['自摸'], 'a new decision drops the question');
+  assert.deepEqual(sent, ['PONG']);
+});

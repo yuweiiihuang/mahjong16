@@ -3,11 +3,12 @@ import pytest
 
 from app.web import WebTable
 from app.web_rooms import WebRoom
+from tests.helpers.table import editable
 
 
 def ting_table():
     table = WebTable(42, human_pids={0, 1, 2, 3})
-    for player in table.env.players:
+    for player in editable(table.env).players:
         player.hand = []
         player.drawn = None
         player.melds = []

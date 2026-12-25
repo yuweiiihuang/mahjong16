@@ -9,6 +9,8 @@ from app.ai_history import ADVANCED_STRATEGY, STRATEGY_LEVELS
 from app.episode import HandEpisode, observation
 from bots.neural import MODEL_PATH, NeuralStrategy, encode, missing_tiles
 from domain.rules.ruleset import Ruleset
+from domain.tiles import is_flower
+from tests.helpers.table import editable
 
 
 @pytest.fixture(scope='module')
@@ -70,9 +72,8 @@ def test_recorded_choices_stay_the_same(bot):
             picks.append(obs['legal_actions'].index(action))
         episode.act(action)
     assert picks == [
-        1, 0, 16, 10, 0, 2, 14, 9, 6, 0, 16, 2, 2, 8, 3, 0, 1, 0, 1, 1, 1, 0, 10, 0, 0, 0, 1, 6, 1,
-        4, 0, 9, 0, 1, 1, 0, 0, 0, 0, 0, 7, 5, 1, 3, 2, 10, 0, 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 2,
-        0, 0, 2]
+        1, 15, 14, 7, 6, 0, 16, 2, 0, 8, 7, 1, 6, 9, 5, 0, 6, 2, 8, 1, 3, 6, 4, 0, 0, 1, 8, 0, 0,
+        0, 1, 3, 1, 7, 0, 6, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0]
 
 
 @pytest.mark.parametrize('options', [
@@ -88,13 +89,15 @@ def test_plays_complete_hands_without_using_hidden_tiles(bot, options):
             step += 1
             if step % 10 == 0:
                 # Redeal everything this seat cannot see.
-                env, pid = deepcopy(episode.env), obs['player']
+                env, pid = editable(deepcopy(episode.env)), obs['player']
                 others = [p for p in range(4) if p != pid]
                 pool = [t for p in others for t in env.players[p].hand] + list(env.wall)
+                flowers = [t for t in pool if is_flower(t)]  # Never part of a hand.
+                pool = [t for t in pool if not is_flower(t)]
                 rng.shuffle(pool)
                 for p in others:
                     env.players[p].hand = [pool.pop() for _ in env.players[p].hand]
-                env.wall = type(env.wall)(pool)
+                env.wall = pool + flowers
                 assert bot.choose(observation(env, pid)) == action
             episode.act(action)  # Rejects anything that is not a legal candidate.
         assert sum(episode.payments()) == 0

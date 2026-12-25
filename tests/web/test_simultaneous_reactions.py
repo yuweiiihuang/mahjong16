@@ -7,13 +7,14 @@ import pytest
 
 from app.web import WebTable
 from app.web_rooms import WebRoom
+from tests.helpers.table import editable
 
 pytestmark = pytest.mark.usefixtures('seats_in_order')
 
 
 def reaction_table(human_pids=None, hu=False):
     table = WebTable(42, human_pids={0, 1, 2, 3} if human_pids is None else human_pids)
-    env = table.env
+    env = editable(table.env)
     for player in env.players:
         player.hand = []
         player.drawn = None
@@ -40,7 +41,7 @@ def reaction_table(human_pids=None, hu=False):
 @pytest.mark.parametrize('hu', [False, True])
 def test_arrival_order_never_changes_claim_priority(order, hu):
     table = reaction_table(hu=hu)
-    env = table.env
+    env = editable(table.env)
     choices = {1: {'type': 'CHI', 'use': [0, 2]}, 2: {'type': 'PONG'},
                3: {'type': 'HU' if hu else 'PASS'}}
     before = deepcopy([(player.hand, player.melds) for player in env.players])
@@ -51,7 +52,7 @@ def test_arrival_order_never_changes_claim_priority(order, hu):
             assert [(player.hand, player.melds) for player in env.players] == before
             assert env.legal_actions(pid) == []
             assert env.legal_actions(0) == []
-            with pytest.raises(AssertionError):
+            with pytest.raises(ValueError):
                 env.step(choices[pid], pid=pid)
         else:
             break
@@ -128,7 +129,7 @@ def test_room_bot_can_reply_while_earlier_human_is_still_deciding():
 
 def test_one_player_can_choose_pong_without_first_declining_hu():
     table = reaction_table()
-    env = table.env
+    env = editable(table.env)
     env.players[2].hand = [3, 3, 0, 0]
     env.players[2].melds = [
         {'type': 'PONG', 'tiles': [tile] * 3, 'from_pid': 0}
@@ -146,7 +147,7 @@ def test_one_player_can_choose_pong_without_first_declining_hu():
 
 def test_two_hu_claims_use_seat_distance_instead_of_arrival_order():
     table = reaction_table(hu=True)
-    env = table.env
+    env = editable(table.env)
     env.players[2].hand = [1]
     env.players[2].melds = [
         {'type': 'PONG', 'tiles': [tile] * 3, 'from_pid': 0}
@@ -194,7 +195,7 @@ def test_concurrent_pong_resolves_and_only_a_late_chi_is_rejected():
 
 def test_all_passes_draw_once_only_after_last_reply():
     table = reaction_table()
-    env = table.env
+    env = editable(table.env)
     wall_size = len(env.wall)
     for pid in (3, 1):
         env.step({'type': 'PASS'}, pid=pid)
@@ -207,7 +208,7 @@ def test_all_passes_draw_once_only_after_last_reply():
 
 def test_pong_waits_for_hu_but_resolves_when_hu_passes_without_waiting_for_chi():
     table = reaction_table(hu=True)
-    env = table.env
+    env = editable(table.env)
     table.apply({'type': 'PONG'}, pid=2)
     assert env.phase == 'REACTION' and table.events == []
     assert {'type': 'HU'} in env.legal_actions(3)
@@ -220,7 +221,7 @@ def test_pong_waits_for_hu_but_resolves_when_hu_passes_without_waiting_for_chi()
 @pytest.mark.parametrize('reply,winner', [('PASS', 2), ('PONG', 2), ('GANG', 3)])
 def test_pong_waits_for_possible_gang_and_uses_the_actual_choice(reply, winner):
     table = reaction_table()
-    env = table.env
+    env = editable(table.env)
     env.players[3].hand = [1, 1, 1]
     table.apply({'type': 'PONG'}, pid=2)
     assert env.phase == 'REACTION' and table.events == []
@@ -232,7 +233,7 @@ def test_pong_waits_for_possible_gang_and_uses_the_actual_choice(reply, winner):
 
 def test_chi_waits_for_pong_and_resolves_after_pong_passes():
     table = reaction_table()
-    env = table.env
+    env = editable(table.env)
     table.apply({'type': 'CHI', 'use': [0, 2]}, pid=1)
     assert env.phase == 'REACTION' and table.events == []
     table.apply({'type': 'PASS'}, pid=2)
@@ -244,7 +245,7 @@ def test_chi_waits_for_pong_and_resolves_after_pong_passes():
 @pytest.mark.parametrize('discarder', [1, 2])
 def test_non_upstream_chi_shape_only_auto_passes(discarder):
     table = WebTable(42, human_pids={0, 1, 2, 3})
-    env = table.env
+    env = editable(table.env)
     for player in env.players:
         player.hand = []
         player.drawn = None

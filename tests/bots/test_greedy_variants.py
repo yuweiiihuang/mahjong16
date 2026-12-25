@@ -7,6 +7,7 @@ from bots.greedy import GreedyBotStrategy
 from bots.greedy_variants import GreedyDefenseStrategy, GreedyLookaheadStrategy
 from domain.rules.ruleset import Ruleset
 from app.episode import HandEpisode
+from tests.helpers.table import editable
 
 
 def reaction_fixture() -> dict:
@@ -105,20 +106,19 @@ def test_variants_prioritize_hu_and_ignore_unavailable_hidden_fields(strategy):
 def test_lookahead_respects_engine_post_chi_discards(same_tile):
     rules = Ruleset(allow_same_tile_discard_after_chi=same_tile)
     episode = HandEpisode(0, rules)
-    env = episode.env
+    env = editable(episode.env)
     env.players[0].hand = [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26]
     env.players[0].drawn = None
-    upstream = next(pid for pid, index in env._seat_index.items()
-                    if index == (env._seat_index[0] - 1) % 4)
+    upstream = env.seating_order[env.seating_order.index(0) - 1]
     env.players[upstream].river = [2]
     env.last_discard = {"pid": upstream, "tile": 2}
     env.phase = "REACTION"
-    env.reaction_queue = [0]
-    env.reaction_idx = 0
     obs = episode.current()
     chi = next(a for a in obs["legal_actions"] if a.get("use") == [0, 1])
     # The engine is the independent oracle for the claimed-tile discard restriction.
     episode.act(chi)
+    while env.phase == "REACTION":
+        env.step({"type": "PASS"})
     post = episode.current()
     discards = [a["tile"] for a in post["legal_actions"] if a["type"] == "DISCARD"]
     assert (2 in discards) == same_tile

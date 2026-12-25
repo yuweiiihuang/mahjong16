@@ -13,7 +13,7 @@ from domain import Mahjong16Env, Ruleset
 from domain.scoring.lookup import load_scoring_assets
 from scripts import bench_sim, eval_league, tune_greedy_weights
 
-HANDS = 5
+HANDS = 30
 
 
 def run_session(tmp_path, monkeypatch):

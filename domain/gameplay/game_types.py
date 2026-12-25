@@ -16,8 +16,6 @@ class MeldPublic(TypedDict, total=False):
     type: str
     tiles: List[int]
     from_pid: int
-    taken: int
-    source: str
 
 
 class DiscardPublic(TypedDict, total=False):
@@ -25,7 +23,7 @@ class DiscardPublic(TypedDict, total=False):
 
     pid: int
     tile: int
-    source: str
+    # "from" ("hand" or "drawn") is left out for the tile of an added kong.
 
 
 Action = TypedDict(
@@ -56,15 +54,18 @@ class Observation(TypedDict, total=False):
     """Observation returned by :class:`Mahjong16Env` for the acting player."""
 
     player: int
-    phase: Literal["TURN", "REACTION"]
+    phase: Literal["TURN", "REACTION", "DONE"]
     hand: List[int]
     drawn: Optional[int]
     flowers: List[int]
     melds: List[MeldPublic]
     declared_ting: bool
     blocked_discards: List[int]
+    win_blocked: bool
+    blocks_win: List[str]
     melds_all: List[List[MeldPublic]]
     rivers: List[List[int]]
+    rivers_from_drawn: List[List[bool]]
     live_public: List[int]
     n_remaining: int
     last_discard: Optional[DiscardPublic]

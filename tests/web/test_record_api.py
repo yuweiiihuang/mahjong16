@@ -234,9 +234,9 @@ def test_replay_only_reveals_concealed_kong_tile_to_its_owner(tmp_path):
 
     store = HandStore(tmp_path / 'replay.sqlite3')
     try:
-        # Seed 620 gives seat 0 four copies of tile 3 at the opening decision.
-        table = WebTable(620, record_store=store, player_id='participant')
-        table.act({'type': 'ANGANG', 'tile': 3})
+        # Seed 549 gives seat 0 four copies of tile 0 at the opening decision.
+        table = WebTable(549, record_store=store, player_id='participant')
+        table.act({'type': 'ANGANG', 'tile': 0})
         for _ in range(144):
             if table.env.done:
                 break
@@ -250,10 +250,10 @@ def test_replay_only_reveals_concealed_kong_tile_to_its_owner(tmp_path):
             relative_owner = -viewer % 4
             expected_event = {'type': 'ANGANG', 'pid': relative_owner}
             if viewer == 0:
-                expected_event['tile'] = 3
+                expected_event['tile'] = 0
             assert frame['event'] == expected_event
             assert frame['state']['melds_all'][relative_owner] == [{
-                'type': 'ANGANG', 'tiles': [3 if viewer == 0 else None] * 4,
+                'type': 'ANGANG', 'tiles': [0 if viewer == 0 else None] * 4,
                 'from_pid': None,
             }]
     finally:

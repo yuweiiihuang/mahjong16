@@ -2,11 +2,12 @@
 
 A rule section starts with a hidden anchor, e.g. ``<a id="QG"></a>``. Tests mark the
 sections they check with ``@pytest.mark.rule(id="QG")``; the ``id=`` form lets
-``pytest -m "rule(id='QG')"`` select them.
+``pytest -m "rule(id='QG')"`` select them. Hands in ``tests/play/cases.json`` name theirs in ``rule``.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
 from pathlib import Path
@@ -23,8 +24,11 @@ def _defined_ids() -> list[str]:
 
 
 def _mark_args() -> list[str]:
-    return [args for path in (ROOT / "tests").rglob("test_*.py")
-            for args in RULE_MARK.findall(path.read_text(encoding="utf-8"))]
+    cases = json.loads((ROOT / "tests" / "play" / "cases.json").read_text(encoding="utf-8"))
+    return [f'id="{case["rule"]}"' for case in cases["cases"]] + [
+        args for path in (ROOT / "tests").rglob("test_*.py")
+        for args in RULE_MARK.findall(path.read_text(encoding="utf-8"))
+        if args != 'id=case["rule"]']
 
 
 def _cited_ids() -> set[str]:

@@ -1,13 +1,13 @@
 import pytest
 
-from domain import Mahjong16Env
 from domain.rules import Ruleset
 from domain.tiles import Tile, flower_ids
 from tests.helpers.tile_pool import TilePool
+from tests.helpers.table import EditableEnv
 
 def test_deadwall_fixed_flow():
     # 固定留 16 張：當牆剩下 16 張時，下一家無法摸牌應流局
-    env = Mahjong16Env(
+    env = EditableEnv(
         Ruleset(include_flowers=False, dead_wall_mode="fixed", dead_wall_base=16),
         seed=1,
     )
@@ -29,7 +29,7 @@ def test_deadwall_fixed_flow():
     ("gang_plus_one", 17, False), ("gang_plus_one", 18, True),
 ])
 def test_claimed_kong_needs_a_replacement_tile(mode, wall_len, can_gang):
-    env = Mahjong16Env(
+    env = EditableEnv(
         Ruleset(
             include_flowers=False,
             dead_wall_mode=mode,
@@ -81,13 +81,15 @@ def test_claimed_kong_needs_a_replacement_tile(mode, wall_len, can_gang):
 
 
 def test_flower_drawn_as_the_last_tile_is_kept_and_the_hand_is_drawn():
-    env = Mahjong16Env(
+    env = EditableEnv(
         Ruleset(include_flowers=True, dead_wall_mode="fixed", dead_wall_base=16), seed=3,
     )
     env.reset()
     pid = env.turn
-    nxt = env.seating_order[(env._seat_index[pid] + 1) % env.rules.n_players]
-    flower = next(tile for tile in env.wall if tile in flower_ids())
+    nxt = env.seating_order[(env.seating_order.index(pid) + 1) % env.rules.n_players]
+    flower = flower_ids()[0]
+    for player in env.players:
+        player.flowers = []
     tiles = [tile for tile in env.wall if tile not in flower_ids()]
     env.wall = tiles[:16] + [flower]  # The next draw pops the flower; no replacement remains.
     me = env.players[pid]

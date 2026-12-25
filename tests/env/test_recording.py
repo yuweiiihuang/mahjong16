@@ -10,17 +10,13 @@ from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import HandRecorder, private_state, replay_hand
 from domain.rules import ruleset
 from domain.rules.ruleset import Ruleset, load_rule_profile
-from tests.helpers.tile_pool import TilePool
+from domain.tiles import flower_ids
+from tests.helpers.tile_pool import TilePool, dealt_wall
 
 
-def _deal_wall(monkeypatch, hands, drawn, *, flowers=False):
+def _deal_wall(monkeypatch, hands, drawn):
     """Arrange a real full wall instead of mutating the recorded engine after reset."""
-    pool = TilePool(include_flowers=flowers)
-    for hand in hands:
-        pool.take(hand)
-    pool.take([drawn])
-    draws = [hands[pid][index] for index in range(16) for pid in range(4)] + [drawn]
-    wall = pool.remaining() + list(reversed(draws))
+    wall = dealt_wall(dict(enumerate(hands)), [drawn])
     monkeypatch.setattr("domain.table.deal.full_wall", lambda *_: list(wall))
 
 
@@ -79,9 +75,7 @@ def test_reaction_record_distinguishes_overridden_choice_from_no_reply(monkeypat
 
 
 def test_opening_flower_win_records_completion_without_actions(monkeypatch):
-    pool = TilePool(include_flowers=True)
-    flowers = pool.take(range(34, 42))
-    wall = pool.remaining() + list(reversed(flowers))
+    wall = dealt_wall({0: [*flower_ids(), *range(8)]}, [8], flowers=True)
     monkeypatch.setattr("domain.table.deal.full_wall", lambda *_: list(wall))
     recorder = HandRecorder()
     env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=False), recorder=recorder)
@@ -191,11 +185,11 @@ def test_illegal_action_and_external_mutation_do_not_create_recorded_steps():
     recorder = HandRecorder()
     env = Mahjong16Env(Ruleset(), seed=7, recorder=recorder)
     env.reset()
-    with pytest.raises(ValueError, match="非法"):
+    with pytest.raises(ValueError, match="not allowed"):
         env.step({"type": "PASS"})
     assert recorder.document()["steps"] == []
     action = next(a for a in env.legal_actions() if a["type"] == "DISCARD")
-    env.discard_count += 1
+    env.dealer_streak += 1
     with pytest.raises(ValueError, match="之外"):
         env.step(action)
     assert recorder.document()["steps"] == []

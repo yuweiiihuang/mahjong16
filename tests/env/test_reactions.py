@@ -6,6 +6,7 @@ from domain import Mahjong16Env
 from domain.rules import Ruleset
 from domain.tiles import Tile
 from tests.helpers.tile_pool import TilePool
+from tests.helpers.table import EditableEnv
 
 
 def force_hand(env: Mahjong16Env, pid: int, tiles: Iterable[int | Tile], drawn: int | Tile | None = None) -> None:
@@ -14,7 +15,7 @@ def force_hand(env: Mahjong16Env, pid: int, tiles: Iterable[int | Tile], drawn: 
 
 def test_priority_pon_over_chi():
     # 建立環境並人工設牌：P0 丟出 5W；P1 有 3W,4W,5W 可吃，P2 有 5W,5W 可碰
-    env = Mahjong16Env(Ruleset(include_flowers=False), seed=42)
+    env = EditableEnv(Ruleset(include_flowers=False), seed=42)
     env.reset()
     # 清空並設定最小狀態
     for player in env.players:
@@ -23,7 +24,6 @@ def test_priority_pon_over_chi():
         player.melds.clear()
         player.river.clear()
 
-    env.wall = []  # 關閉自動摸牌以穩定測試
     pool = TilePool(include_flowers=False)
     # 設定手牌（確保任一牌不超過四張）
     force_hand(env, 0, pool.take([
@@ -52,6 +52,7 @@ def test_priority_pon_over_chi():
         Tile.E, Tile.S, Tile.N, Tile.W,
         Tile.P,
     ]))
+    env.wall = pool.remaining()
     env.phase = "TURN"
     env.turn = 0
     env.last_discard = None
@@ -70,14 +71,13 @@ def test_priority_pon_over_chi():
 
 def _chi_lock_env(seat1_hand: list[Tile]) -> Mahjong16Env:
     """Seat 1 holds four pongs plus ``seat1_hand``; seat 0 has just discarded 3W."""
-    env = Mahjong16Env(Ruleset(include_flowers=False), seed=42)
+    env = EditableEnv(Ruleset(include_flowers=False), seed=42)
     env.reset()
     for player in env.players:
         player.hand.clear()
         player.drawn = None
         player.melds.clear()
         player.river.clear()
-    env.wall = []
     pool = TilePool(include_flowers=False)
     env.players[1].melds = [
         {"type": "PONG", "tiles": pool.take([t] * 3), "from_pid": 3}
@@ -96,6 +96,7 @@ def _chi_lock_env(seat1_hand: list[Tile]) -> Mahjong16Env:
         Tile.B2, Tile.B3, Tile.B4, Tile.B5, Tile.B6, Tile.W6, Tile.W6, Tile.W7, Tile.W8,
         Tile.W9, Tile.D1, Tile.D2, Tile.D3, Tile.D4, Tile.D5, Tile.D6,
     ]))
+    env.wall = pool.remaining()
     env.phase = "TURN"
     env.turn = 0
     env.last_discard = None

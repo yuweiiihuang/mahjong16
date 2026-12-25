@@ -79,7 +79,7 @@ def replay_with_bots(data: dict, hand: dict) -> dict:
         if action is not None:
             try:
                 env.step(action, pid=pid)
-            except (ValueError, AssertionError):
+            except ValueError:
                 saved, action = [], None
         if action is None:
             pid = env.turn if env.phase == "TURN" else env.pending_reactions()[0]
@@ -109,6 +109,8 @@ def features(env: Mahjong16Env) -> set[str]:
                 found.add(claim["type"])
             if len(window) > 1:
                 found.add("+".join(sorted(window)))
+    if any(player.win_blocked for player in env.players):
+        found.add("win blocked")
     if env.winner is None:
         found.add("draw")
         return found

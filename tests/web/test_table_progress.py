@@ -3,13 +3,14 @@ import pytest
 
 from app.web import WebTable
 from tests.helpers.tile_pool import TilePool
+from tests.helpers.table import editable
 
 pytestmark = pytest.mark.usefixtures('seats_in_order')
 
 
 @pytest.mark.parametrize('seed,win_source,next_dealer,next_streak', [
-    pytest.param(0, 'RON', 1, 0, id='non-dealer-ron-rotates-dealer'),
-    pytest.param(1, None, 0, 1, id='draw-keeps-dealer'),
+    pytest.param(2, 'RON', 1, 0, id='non-dealer-ron-rotates-dealer'),
+    pytest.param(9, None, 0, 1, id='draw-keeps-dealer'),
 ])
 def test_settlement_and_next_hand(seed, win_source, next_dealer, next_streak):
     table = WebTable(seed)
@@ -69,7 +70,7 @@ def test_round_winds_and_reseating_follow_shared_manager():
 @pytest.mark.parametrize('flower_type,source', [('ba_xian', 'TSUMO'), ('qi_qiang_yi', 'RON')])
 def test_flower_wins_settle_and_reveal_flowers(flower_type, source):
     table = WebTable(42)
-    env = table.env
+    env = editable(table.env)
     pool = TilePool(include_flowers=True)
     for player in env.players:
         player.flowers = []
@@ -77,7 +78,9 @@ def test_flower_wins_settle_and_reveal_flowers(flower_type, source):
     env.players[0].flowers = flowers if source == 'TSUMO' else flowers[:-1]
     if source == 'RON':
         env.players[1].flowers = flowers[-1:]
-    env._resolve_flower_win(0, 1, flowers[-1], flower_type, source)
+    env.winner, env.win_source, env.win_tile = 0, source, flowers[-1]
+    env.flower_win_type, env.turn_at_win = flower_type, 1 if source == 'RON' else 0
+    env.phase, env.done = 'DONE', True
     table.advance()
     result = table.snapshot()
     assert result['winning_hand'] == flowers
@@ -91,7 +94,7 @@ def test_flower_wins_settle_and_reveal_flowers(flower_type, source):
 
 def test_ting_hints_count_discard_drawn_and_public_tiles_only():
     table = WebTable(42)
-    env = table.env
+    env = editable(table.env)
     pool = TilePool()
     for player in env.players:
         player.hand = []
@@ -123,7 +126,7 @@ def test_ting_hints_count_discard_drawn_and_public_tiles_only():
 
 def test_unseen_hints_ignore_opponent_concealed_kong_identity():
     table = WebTable(42)
-    env = table.env
+    env = editable(table.env)
     for player in env.players:
         player.hand = []
         player.drawn = None
@@ -154,7 +157,7 @@ def test_unseen_hints_ignore_opponent_concealed_kong_identity():
 
 def test_final_hands_reveal_only_after_done_and_keep_player_groups():
     table = WebTable(42, human_pids={0, 1, 2, 3})
-    env = table.env
+    env = editable(table.env)
     env.players[2].hand = [9, 2, 1, 27]
     env.players[2].drawn = 18
     env.players[2].flowers = [35, 34]

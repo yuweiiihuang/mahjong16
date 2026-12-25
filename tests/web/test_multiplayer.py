@@ -14,6 +14,8 @@ import pytest
 
 from app.web import WebHandler, WebTable, login_target
 from app.web_rooms import RoomRegistry, WebRoom
+from domain.tiles import is_flower
+from tests.helpers.table import editable
 
 pytestmark = pytest.mark.usefixtures('seats_in_order')
 
@@ -34,7 +36,7 @@ def room(monkeypatch):
 
 def test_each_player_gets_only_own_hand_and_correct_relative_seats(room):
     room, _ = room
-    env = room.table.env
+    env = editable(room.table.env)
     env.players[1].melds = [{'type': 'ANGANG', 'tiles': [8] * 4, 'from_pid': None}]
     room.table.events = [{'pid': 1, 'type': 'ANGANG', 'tile': 8},
                          {'pid': 1, 'type': 'TING', 'tile': 0, 'waits': [3, 4]}]
@@ -56,6 +58,10 @@ def test_each_player_gets_only_own_hand_and_correct_relative_seats(room):
     assert env.players[1].melds[0]['tiles'] == [8] * 4
 
 
+def draw_tile(env):
+    return env.wall.pop(max(i for i, tile in enumerate(env.wall) if not is_flower(tile)))
+
+
 def test_stale_wrong_seat_and_duplicate_actions(room):
     room, _ = room
     action = room.table.env.legal_actions(0)[0]
@@ -75,13 +81,13 @@ def test_stale_wrong_seat_and_duplicate_actions(room):
 
 def test_reaction_actor_is_private_but_all_pending_seats_keep_legal_controls(room):
     room, _ = room
-    env = room.table.env
+    env = editable(room.table.env)
     env.phase = 'REACTION'
-    env.reaction_queue = [1, 2, 3]
-    env.reaction_idx = 1
     env.last_discard = {'pid': 0, 'tile': 1}
+    env.players[0].river = [1]
     env.players[2].hand = [1, 1]
     env.players[3].hand = [1, 1]
+    env.step({'type': 'PASS'}, pid=1)
     for pid, sid in enumerate(('a', 'b', 'c', 'd')):
         state = room.snapshot(sid)
         assert state['actor'] is None
@@ -96,10 +102,8 @@ def test_reaction_actor_is_private_but_all_pending_seats_keep_legal_controls(roo
 def test_tentative_and_rejected_claims_never_reveal_hand_tiles(room):
     room, _ = room
     table = room.table
-    env = table.env
+    env = editable(table.env)
     env.phase = 'REACTION'
-    env.reaction_queue = [1, 2, 3]
-    env.reaction_idx = 0
     env.last_discard = {'pid': 0, 'tile': 1}
     env.players[0].river = [1]
     env.players[1].hand = [0, 2]
@@ -276,20 +280,20 @@ def test_midgame_guest_takes_bot_seat_without_resetting_game(monkeypatch, stage)
     with room.changed:
         room.start('a')
         room.ready_at = 0
-        env = room.table.env
+        env = editable(room.table.env)
         env.turn = 3
-        env.players[3].drawn = env.wall.pop()
+        env.players[3].drawn = draw_tile(env)
         room.table.totals = [1100, 1200, 900, 800]
         if stage == 'thinking':
             room.tick(clock[0])
             assert room.event == {'pid': 3, 'type': 'THINK'}
         elif stage == 'reaction':
             env.phase = 'REACTION'
-            env.reaction_queue = [3]
-            env.reaction_idx = 0
             env.last_discard = {'pid': 0, 'tile': 1}
             env.players[0].river.append(1)
             env.players[3].hand = [1, 1]
+            for pid in (1, 2):
+                env.step({'type': 'PASS'}, pid=pid)
         before = [deepcopy(room.table.snapshot(pid)) for pid in range(4)]
         wall = list(env.wall)
         version = room.version
@@ -326,29 +330,27 @@ def test_bot_seat_handoff_preserves_other_thinking_and_submitted_responses(stage
     registry.join('b', room.code)
     with room.changed:
         room.start('a')
-        env = room.table.env
+        env = editable(room.table.env)
         if stage == 'other_thinking':
             env.turn = 3
-            env.players[3].drawn = env.wall.pop()
+            env.players[3].drawn = draw_tile(env)
             room.ready_at = 0
             room.tick(time.monotonic())
             assert room.event == {'pid': 3, 'type': 'THINK'}
         else:
             env.phase = 'REACTION'
-            env.reaction_queue = [2, 3]
-            env.reaction_idx = 0
             env.last_discard = {'pid': 0, 'tile': 1}
             env.players[0].river.append(1)
             env.players[3].hand = [1, 1]
             env.step({'type': 'PASS'}, pid=2)
             assert env.reaction_responses == {2: {'type': 'PASS'}}
-        before = deepcopy([p.as_dict() for p in env.players])
+        before = deepcopy(env.players)
         responses = deepcopy(env.reaction_responses)
         scheduled = (room.thinking, deepcopy(room.event), room.ready_at)
     registry.join('guest', room.code)
     with room.changed:
         assert room.seats == ['a', 'b', 'guest', None]
-        assert [p.as_dict() for p in env.players] == before
+        assert env.players == before
         assert env.reaction_responses == responses
         assert (room.thinking, room.event, room.ready_at) == scheduled
 

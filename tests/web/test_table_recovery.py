@@ -8,7 +8,8 @@ from app.hand_store import HandStore, stored_hand
 from app.web import WebTable
 from domain.gameplay.recording import private_state, replay_hand
 from domain.scoring.lookup import load_scoring_assets
-from tests.helpers.tile_pool import TilePool
+from domain.tiles import flower_ids
+from tests.helpers.tile_pool import dealt_wall
 
 
 def document(store, table):
@@ -90,9 +91,7 @@ def test_resumed_scoring_uses_the_table_captured_at_each_deal(tmp_path, monkeypa
                 play_step(restored)
         else:
             if when == 'opening_win':
-                pool = TilePool(include_flowers=True)
-                flowers = pool.take(range(34, 42))
-                wall = pool.remaining() + list(reversed(flowers))
+                wall = dealt_wall({0: [*flower_ids(), *range(8)]}, [8], flowers=True)
                 monkeypatch.setattr('domain.table.deal.full_wall', lambda *_: list(wall))
             restored.start_hand()
 

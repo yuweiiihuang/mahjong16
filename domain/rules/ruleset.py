@@ -32,8 +32,12 @@ class Ruleset:
       initial_hand: Initial concealed tiles per player; only 16 is supported.
       allow_chi/pong/gang/hu/ting: Action toggles. `allow_hu` covers both ron and self-draw.
       allow_upstream_gang: Allow an exposed kong on the upstream player's discard.
-      allow_immediate_kakan_after_pong: Allow added kongs before the next normal draw.
+      allow_immediate_kakan_after_pong: Allow an added kong right after claiming its pong.
       allow_same_tile_discard_after_chi: Allow discarding the just-claimed tile kind.
+      allow_open_kong_draw_win: Allow winning with the tile that replaces a kong claimed from
+        another seat.
+      pass_blocks_wins: 過水. After letting a win go, a seat may not win until it draws a tile
+        that does not win and discards.
       dead_wall_mode: 'fixed' or 'gang_plus_one' (one extra reserved per gang).
       dead_wall_base: Base reserved tiles for the dead wall (commonly 16).
       scoring_profile: Key used to load a scoring table from JSON.
@@ -61,6 +65,8 @@ class Ruleset:
     allow_upstream_gang: bool | None = None
     allow_immediate_kakan_after_pong: bool | None = None
     allow_same_tile_discard_after_chi: bool | None = None
+    allow_open_kong_draw_win: bool | None = None
+    pass_blocks_wins: bool | None = None
 
     # 殘牌設定
     # - fixed: 固定留 N 張（預設 16）

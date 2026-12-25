@@ -47,8 +47,8 @@ use Kind::*;
 
 const MAX_POINTS: i64 = 1_000_000;
 const MAX_TAI: i64 = 10_000;
-/// Four hands of 16 and the dealer's first draw.
-const DEALT: i64 = 65;
+/// What is left after four hands of 16, the dealer's first draw and replacing every flower.
+const MAX_DEAD_WALL: i64 = 71;
 
 const SETTINGS: &[Setting] = &[
     code("n_players", Whole(4, 4, 4)),
@@ -61,9 +61,11 @@ const SETTINGS: &[Setting] = &[
     table("allow_upstream_gang", Flag(false)),
     table("allow_immediate_kakan_after_pong", Flag(false)),
     table("allow_same_tile_discard_after_chi", Flag(false)),
+    table("allow_open_kong_draw_win", Flag(false)),
+    table("pass_blocks_wins", Flag(true)),
     table("include_flowers", Flag(true)),
     table("dead_wall_mode", DeadWall),
-    table("dead_wall_base", Whole(16, 0, 144 - DEALT)),
+    table("dead_wall_base", Whole(16, 0, MAX_DEAD_WALL)),
     table("randomize_seating_and_dealer", Flag(true)),
     table("enable_wind_flower_scoring", Flag(true)),
     table("enable_flower_wins", Flag(true)),
@@ -237,10 +239,6 @@ pub fn resolve<'py>(
             ));
         }
         rules.set_item("enable_flower_wins", false)?;
-    }
-    if !on("include_flowers")? {
-        let base = rules.get_item("dead_wall_base")?.unwrap();
-        whole("Rule setting dead_wall_base", &base, 0, 136 - DEALT)?;
     }
     Ok(rules)
 }

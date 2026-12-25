@@ -15,7 +15,8 @@ from app.web_rooms import RoomRegistry, WebRoom
 from app import hand_store, replay
 from domain.gameplay.recording import private_state, replay_hand
 from domain.table import deal
-from domain.tiles import is_flower
+from domain.tiles import flower_ids
+from tests.helpers.tile_pool import dealt_wall
 
 pytestmark = pytest.mark.usefixtures('seats_in_order')
 
@@ -221,9 +222,9 @@ def test_leaving_paused_room_preserves_last_saved_hand(store, monkeypatch):
 
 
 def test_initial_flower_win_commits_once_with_table_totals(store, monkeypatch):
-    full_wall = deal.full_wall
-    monkeypatch.setattr(deal, 'full_wall', lambda include, rng: sorted(
-        full_wall(include, rng), key=is_flower))
+    # Whoever the dealer is, the first and fifth groups of four dealt are theirs.
+    wall = dealt_wall({0: [*flower_ids(), *range(8)]}, [8], flowers=True)
+    monkeypatch.setattr(deal, 'full_wall', lambda *_: list(wall))
     saved = []
     save = store.save
 

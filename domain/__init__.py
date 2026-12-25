@@ -5,7 +5,6 @@ from .gameplay.game_env import Mahjong16Env
 from .rules.ruleset import Ruleset, load_rule_profile
 from .tiles import (
     Tile,
-    chi_options,
     flower_ids,
     full_wall,
     hand_to_str,
@@ -21,7 +20,6 @@ __all__ = [
     "Ruleset",
     "load_rule_profile",
     "Tile",
-    "chi_options",
     "flower_ids",
     "full_wall",
     "hand_to_str",
