@@ -156,11 +156,14 @@ class HandStore:
         return records
 
     def latest_hand_id(self, table_id: str) -> str | None:
-        """Only the latest committed hand of a table can be continued."""
+        """Only the latest committed hand of a table can be continued.
+
+        Rows keep their insertion order, so a clock moved backwards cannot reorder hands.
+        """
         with self.lock:
             row = self.connection.execute(
                 'SELECT hand_id FROM hands WHERE table_id=? '
-                'ORDER BY started_at DESC, rowid DESC LIMIT 1',
+                'ORDER BY rowid DESC LIMIT 1',
                 (table_id,)).fetchone()
         return row[0] if row else None
 
@@ -212,10 +215,8 @@ class HandStore:
             parameters.append(table_id)
         if heads:
             query += ''' AND NOT EXISTS (SELECT 1 FROM hands newer
-                WHERE newer.table_id=h.table_id AND
-                (newer.started_at>h.started_at OR
-                 (newer.started_at=h.started_at AND newer.rowid>h.rowid)))'''
-        query += ' ORDER BY h.started_at, h.rowid'
+                WHERE newer.table_id=h.table_id AND newer.rowid>h.rowid)'''
+        query += ' ORDER BY h.rowid'
         with self.lock:
             cursor = self.connection.execute(query, parameters)
             keys = [column[0] for column in cursor.description]

@@ -138,3 +138,28 @@ def test_unrelated_long_session_has_bounded_authorization_work(tmp_path):
             assert store.session_hands('outsider', heads=True) == []
         finally:
             store.connection.set_progress_handler(None, 0)
+
+
+def test_tab_left_on_an_earlier_room_cannot_act_on_the_current_room(tmp_path):
+    with server(tmp_path / 'hands.sqlite3') as (address, handler, store):
+        _, _, cookie = call(address, '/api/state')
+        cookie = cookie.split(';')[0]
+        sid = cookie.partition('=')[2]
+        _, first, _ = call(address, '/api/rooms', cookie, {'name': '玩家'})
+        stale = {'X-Mahjong16-Room': first['room']['code']}
+        assert call(address, '/api/room/leave', cookie, {}, stale)[0] == 200
+        assert sid not in handler.rooms.memberships
+        _, second, _ = call(address, '/api/rooms', cookie, {'name': '玩家'})
+        code = second['room']['code']
+        for path, body in (('/api/room/start', {}), ('/api/ai', {'levels': ['standard'] * 4})):
+            status, error, _ = call(address, path, cookie, body, stale)
+            assert status == 400 and '其他分頁' in error['error']
+        # Leaving is already true for the earlier room, so that tab may still go home.
+        assert call(address, '/api/room/leave', cookie, {}, stale)[:2] == (200, {'left': True})
+        assert handler.rooms.memberships[sid] == code
+        assert not handler.rooms.rooms[code].started
+        current = {'X-Mahjong16-Room': code}
+        assert call(address, '/api/room/start', cookie, {}, current)[0] == 200
+        # Tabs opened before the header existed still work.
+        assert call(address, '/api/room/leave', cookie, {})[0] == 200
+        assert sid not in handler.rooms.memberships

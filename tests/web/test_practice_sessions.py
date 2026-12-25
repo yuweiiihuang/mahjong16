@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from app.hand_store import stored_hands
+from app.hand_store import HandStore, stored_hands
 from app.web import WebTable
 from domain.gameplay.recording import private_state
 from tests.web.test_record_api import call, server
@@ -265,3 +265,64 @@ def test_incompatible_selected_practice_can_explicitly_open_a_new_table(
         assert call(address, '/api/start', cookie, {})[0] == 200
         assert store.player_records(player_id, hand_id=document['hand_id'])[0] == original
         assert len(stored_hands(store.path)) == 2 + other_unfinished
+
+
+def test_second_tab_cannot_repeat_a_move_after_the_table_advances(tmp_path):
+    path = tmp_path / 'hands.sqlite3'
+    with server(path) as (address, handler, store):
+        _, before, cookie = call(address, '/api/state')
+        cookie = cookie.split(';')[0]
+        sid = cookie.partition('=')[2]
+        stale = {'X-Mahjong16-Decision': before['decision_token']}
+        discard = next(a for a in before['legal_actions'] if a['type'] == 'DISCARD')
+        status, after, _ = call(address, '/api/action', cookie, discard, stale)
+        assert status == 200 and after['decision_token'] != before['decision_token']
+        # The second tab offers a move that happens to be legal again on the advanced table.
+        saved = private_state(handler.sessions[sid].env)
+        move = after['legal_actions'][0]
+        status, error, _ = call(address, '/api/action', cookie, move, stale)
+        assert status == 400 and '其他分頁' in error['error']
+        assert private_state(handler.sessions[sid].env) == saved
+    # Restoring the table keeps an open tab usable.
+    with server(path) as (address, handler, store):
+        cookie = f'mahjong16_{address[1]}={sid}'
+        assert call(address, '/api/action', cookie, move,
+                    {'X-Mahjong16-Decision': after['decision_token']})[0] == 200
+
+
+def test_decision_token_does_not_reveal_other_answers_in_a_reaction_window(tmp_path):
+    store = HandStore(tmp_path / 'hands.sqlite3')
+    try:
+        for seed in range(20):
+            table = WebTable(seed, record_store=store, player_id='player',
+                             human_pids={0, 1, 2, 3})
+            while not table.env.done:
+                if table.env.phase == 'REACTION' and len(table.env.pending_reactions()) > 1:
+                    token = table.decision_token()
+                    other = table.env.pending_reactions()[-1]
+                    table.apply({'type': 'PASS'}, pid=other)
+                    assert table.env.phase == 'REACTION'
+                    assert table.decision_token() == token
+                    return
+                actor = table.actor()
+                table.apply(table.bot.choose(table.env._obs(actor)), pid=actor)
+        pytest.fail('no shared reaction window was reached')
+    finally:
+        store.close()
+
+
+def test_clock_moved_back_does_not_make_an_older_hand_the_latest(tmp_path, monkeypatch):
+    times = iter(f'2026-01-01T00:{minute:02}:00+00:00' for minute in range(59, 0, -1))
+    monkeypatch.setattr('app.web._now', lambda: next(times))
+    store = HandStore(tmp_path / 'hands.sqlite3')
+    try:
+        table = WebTable(7, record_store=store, player_id='player')
+        finish(table)
+        table.next_hand()
+        latest = table.env.recorder.records[-1]['hand_id']
+        assert store.latest_hand_id(table.table_id) == latest
+        assert [head['hand_id'] for head in store.session_hands('player', heads=True)] == [latest]
+        hands = store.session_hands('player', table_id=table.table_id)
+        assert [hand['round'] for hand in hands] == [1, 2]
+    finally:
+        store.close()
