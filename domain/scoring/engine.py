@@ -1,33 +1,67 @@
 from __future__ import annotations
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List
 
-from .breakdown import ScoreAccumulator
-from .rules import RULE_PIPELINE
-from .state import DerivedScoringState, build_state
+import mahjong16_engine
+
 from .score_types import ScoringContext
+
+_WIND_FLOWER_AWARDS = ("zheng_hua", "hua_gang", "quan_feng_ke", "men_feng_ke")
+
+
+def _win_kind(ctx: ScoringContext) -> str:
+    if ctx.flower_win_type:
+        return ctx.flower_win_type
+    if ctx.win_source == "TSUMO":
+        return "tsumo"
+    return "rob_kong" if ctx.win_by_qiang_gang else "ron"
 
 
 def score_with_breakdown(ctx: ScoringContext) -> tuple[List[int], Dict[int, List[Dict[str, Any]]]]:
-    """Calculate per-player rewards and a labeled breakdown for the winner."""
+    """Calculate per-player rewards and a labeled breakdown for the winner.
 
+    The Rust engine decides which awards a hand earns; the table supplies the tai for each.
+    Raises ValueError when the winner's tiles are not a winning hand.
+    """
+    n_players = ctx.rules.n_players
+    rewards = [0] * n_players
+    breakdown: Dict[int, List[Dict[str, Any]]] = {pid: [] for pid in range(n_players)}
     winner = ctx.winner
     if winner is None:
-        return [0] * ctx.rules.n_players, {i: [] for i in range(ctx.rules.n_players)}
+        return rewards, breakdown
 
-    state: DerivedScoringState = build_state(ctx)
-
-    table = ctx.table
-    accumulator = ScoreAccumulator(table, winner, ctx.rules.n_players)
-
-    for apply_rule in RULE_PIPELINE:
-        keep_going = apply_rule(ctx, state, accumulator)
-        if keep_going is False:
-            break
-
-    rewards = [0] * ctx.rules.n_players
-    total = accumulator.total()
-    rewards[winner] = total
-    return rewards, accumulator.to_breakdown()
+    off = () if ctx.rules.enable_wind_flower_scoring else _WIND_FLOWER_AWARDS
+    player = ctx.players[winner]
+    reserved = ctx.rules.dead_wall_base
+    if ctx.rules.dead_wall_mode == "gang_plus_one":
+        reserved += ctx.n_gang
+    ready = None
+    if player.ting_declared_at is not None:
+        ready = (player.ting_from_deal, player.ting_declared_at, player.ting_declared_calls)
+    items = mahjong16_engine.score_hand(
+        [0 if key in off else ctx.table.get(key) for key in mahjong16_engine.AWARDS],
+        win=_win_kind(ctx),
+        hand=player.hand,
+        tile=None if ctx.flower_win_type else ctx.win_tile,
+        melds=[(meld.type, meld.tiles) for meld in player.melds],
+        flowers=player.flowers,
+        round_wind=ctx.quan_feng,
+        seat_wind=ctx.seat_winds[winner],
+        dealer_streak=ctx.dealer_streak if winner == ctx.dealer_pid else None,
+        supplement=ctx.win_by_gang_draw,
+        last_tile=ctx.wall_len == reserved,
+        discards=ctx.discard_count,
+        own_discards=len(player.river),
+        calls=sum(len(p.melds) for p in ctx.players),
+        from_dealer=ctx.turn_at_win == ctx.dealer_pid,
+        ready=ready,
+    )
+    breakdown[winner] = [
+        {"key": key, "label": ctx.table.labels.get(key, key),
+         "base": base, "count": count, "points": base * count}
+        for key, base, count in items
+    ]
+    rewards[winner] = sum(item["points"] for item in breakdown[winner])
+    return rewards, breakdown
 
 
 def compute_payments(

@@ -20,6 +20,7 @@ __pycache__/
 # 封裝/建置
 build/
 dist/
+engine/target/
 site/
 *.egg
 *.egg-info/

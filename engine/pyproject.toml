@@ -1,0 +1,23 @@
+[project]
+name = "mahjong16-engine"
+version = "0.1.0"
+description = "Taiwanese 16-tile mahjong rules engine written in Rust"
+license = "MIT"
+requires-python = ">=3.13"
+
+[build-system]
+requires = ["maturin>=1.17,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+module-name = "mahjong16_engine"
+locked = true
+
+[tool.uv]
+# Rebuild whenever the Rust sources change, not only this file.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+]
