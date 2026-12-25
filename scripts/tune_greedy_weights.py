@@ -46,6 +46,7 @@ from rich.progress import (
     TimeElapsedColumn,
     TimeRemainingColumn,
 )
+from app.episode import observation
 from app.table import TableManager
 from bots.greedy import GreedyBotStrategy, HeuristicWeights
 from domain import Mahjong16Env, Ruleset
@@ -280,8 +281,9 @@ def run_trial(
                 break
             pid = int(obs.get("player", env.turn)) if isinstance(obs, Mapping) else env.turn
             legal = ensure_legal_actions(obs, env, pid) or []
+            visible = observation(env, pid)
             try:
-                action = strategies[pid].choose(obs)
+                action = strategies[pid].choose(visible)
             except Exception:
                 action = {"type": "PASS"}
             if isinstance(action, Mapping):

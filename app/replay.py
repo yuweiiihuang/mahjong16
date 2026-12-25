@@ -5,11 +5,12 @@ import argparse
 import json
 import sqlite3
 from pathlib import Path
+
+from app.episode import observation
 from app.hand_store import (
     backup_database, open_private_record, stored_hand, stored_hands, write_private_record,
 )
 from app.training_export import SOURCES, decision_samples
-
 from bots.greedy import GreedyBotStrategy
 from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import HandRecorder, replay_hand
@@ -81,7 +82,7 @@ def main() -> None:
             bot = GreedyBotStrategy()
             while not env.done:
                 pid = env.turn if env.phase == "TURN" else env.pending_reactions()[0]
-                env.step(bot.choose(env._obs(pid)), pid=pid)
+                env.step(bot.choose(observation(env, pid)), pid=pid)
             document = recorder.document()
             replay_hand(document)
             # Never overwrite an existing record accidentally.
