@@ -18,7 +18,10 @@ class PlayerState:
     score: int = 0
     declared_ting: bool = False
     ting_declared_at: Optional[int] = None
-    ting_declared_open_melds: Optional[int] = None
+    # Melds on the table at the declaration, concealed kongs included.
+    ting_declared_calls: Optional[int] = None
+    # Declared with the first discard, on a hand that was ready when dealt.
+    ting_from_deal: bool = False
     chi_discard_lock: Optional[int] = None
     pong_waiting_draw: bool = False
 
@@ -35,7 +38,8 @@ class PlayerState:
             "score": self.score,
             "declared_ting": self.declared_ting,
             "ting_declared_at": self.ting_declared_at,
-            "ting_declared_open_melds": self.ting_declared_open_melds,
+            "ting_declared_calls": self.ting_declared_calls,
+            "ting_from_deal": self.ting_from_deal,
             "chi_discard_lock": self.chi_discard_lock,
             "pong_waiting_draw": self.pong_waiting_draw,
         }
