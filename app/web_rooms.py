@@ -169,6 +169,7 @@ class WebRoom:
         state = self.table.snapshot(viewer)
         state = relative_snapshot(state, viewer)
         state.pop('ai_pending', None)  # Unresolved reaction progress is private.
+        state.pop('decision_token', None)  # Rooms reject stale moves by version.
         relative = lambda pid: None if pid is None else (pid - viewer) % 4
         order = [(viewer + i) % 4 for i in range(4)]
         now = time.monotonic()
@@ -478,9 +479,14 @@ class RoomRegistry:
                 self.memberships[sid] = room.code
                 return room
 
-    def leave(self, sid: str) -> None:
-        """Vacate a seat for a bot and transfer host ownership if needed."""
+    def leave(self, sid: str, code: str | None = None) -> None:
+        """Vacate a seat for a bot and transfer host ownership if needed.
+
+        With ``code``, a player who has since moved to another room keeps that seat.
+        """
         with self.lock:
+            if code and self.memberships.get(sid) != code:
+                return
             room = self.rooms.get(self.memberships.pop(sid, None))
             if room:
                 with room.changed:

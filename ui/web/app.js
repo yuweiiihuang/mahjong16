@@ -562,11 +562,16 @@ async function request(path,body){
   }
   const headers = {'Content-Type':'application/json'};
   const writesPlayerSettings = ['/api/player/name', '/api/preferences'].includes(path);
-  if (writesPlayerSettings && state?.room) {
+  // Name the table this tab shows, so a tab left open cannot act on a newer one.
+  if (state?.room && (writesPlayerSettings || path === '/api/ai' ||
+      ['/api/room/start','/api/room/next','/api/room/action','/api/room/leave'].includes(path))) {
     headers['X-Mahjong16-Room'] = state.room.code;
   } else if (!state?.room && state?.session_id && (writesPlayerSettings ||
       ['/api/action','/api/next','/api/new','/api/start','/api/ai'].includes(path))) {
     headers['X-Mahjong16-Session'] = state.session_id;
+    if (path === '/api/action' && state.decision_token) {
+      headers['X-Mahjong16-Decision'] = state.decision_token;
+    }
   }
   const response=await fetch(path,body===undefined?{}:{method:'POST',headers,body:JSON.stringify(body)});
   const data=await response.json();

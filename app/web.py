@@ -505,8 +505,25 @@ class WebTable:
                               'HU' if self.env.winner is not None else 'DRAW_GAME')
         self.settle()
 
-    def act(self, action: dict) -> dict:
+    def decision_token(self) -> str | None:
+        """Identify the current turn or reaction window without revealing its progress."""
+        if not isinstance(self.env.recorder, PersistentHandRecorder):
+            return None
+        recorder = self.env.recorder
+        record = recorder.records[-1]
+        token = record['final_hash']
+        if self.env.phase == 'REACTION':
+            # Other seats may answer first; the token stays the same for the whole window.
+            for step in reversed(record['steps']):
+                if step['window'] != recorder._window:
+                    break
+                token = step['before_hash']
+        return token[:16]
+
+    def act(self, action: dict, token: str | None = None) -> dict:
         """Reject stale/forged moves before mutating game state."""
+        if token is not None and token != self.decision_token():
+            raise ValueError('牌局已在其他分頁更新，請重新選牌。')
         matched = (None if self.waiting or self.env.done
                    or (self.env.phase != 'REACTION' and self.actor() != 0)
                    else legal_match(action, self.env.legal_actions(0)))
@@ -527,6 +544,7 @@ class WebTable:
         result.update({
             'auto_ting_discard': self.auto_ting_discard[viewer],
             'waiting': self.waiting,
+            'decision_token': self.decision_token(),
             'seat_ids': list(range(4)),
             'ai_hand_levels': list(getattr(env.recorder, 'metadata', {}).get(
                 'ai_levels', self.ai_levels)),
@@ -961,7 +979,7 @@ class WebHandler(SimpleHTTPRequestHandler):
         return self.headers.get('X-Mahjong16-' + name) or self.headers.get('X-Qinghe-' + name)
 
     def room_for_table_write(self, sid: str) -> WebRoom | None:
-        """Reject delayed preference or name writes aimed at a previous table."""
+        """Reject delayed writes aimed at a previous table."""
         expected_room = self.table_header('Room')
         expected_practice = self.table_header('Session')
         try:
@@ -1176,9 +1194,8 @@ class WebHandler(SimpleHTTPRequestHandler):
                 return
             if self.path == '/api/ai':
                 sid = self.identity()
-                try:
-                    room = self.rooms.get(sid)
-                except ValueError:
+                room = self.room_for_table_write(sid)
+                if room is None:
                     with self.session_lock:
                         sid, table = self.table(self.table_header('Session') or None)
                         with table.lock:
@@ -1226,11 +1243,12 @@ class WebHandler(SimpleHTTPRequestHandler):
                     room = self.rooms.join(sid, code.upper(), body.get('name', ''),
                                            player_id=self.player_id)
                 elif self.path == '/api/room/leave':
-                    self.rooms.leave(sid)
+                    # A tab left open on an earlier room must not give up the current seat.
+                    self.rooms.leave(sid, self.table_header('Room'))
                     self.respond({'left': True}, sid)
                     return
                 else:
-                    room = self.rooms.get(sid)
+                    room = self.room_for_table_write(sid) or self.rooms.get(sid)
                     with room.changed:
                         if self.path in ('/api/room/start', '/api/room/next'):
                             room.start(sid, next_hand=self.path.endswith('/next'))
@@ -1266,7 +1284,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                     elif self.path == '/api/next':
                         data = table.next_hand()
                     else:
-                        data = table.act(body)
+                        data = table.act(body, self.table_header('Decision'))
                     self.respond(data, sid)
         except (RecordingError, sqlite3.Error, OSError) as error:
             self.respond({'error': str(error)}, sid, 503)
