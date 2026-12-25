@@ -110,7 +110,7 @@ observation = episode.current()
 
 用 `Ruleset.rule_profile` 選擇 `configs/rules/profiles/` 裡的場規，預設是 `common`。
 計分表在 `configs/scoring/profiles/`。要用自己的表，可用 `Ruleset.scoring_overrides_path` 指定。
-找不到檔案、JSON 格式錯誤或有不認得的項目時會報錯，不會改用預設值。
+找不到檔案、JSON 格式錯誤、有不認得的項目，或場規的值不能用時會報錯，不會改用預設值。
 台種的成立條件在 [`engine/`](engine/) 的 Rust 程式裡，改完執行 `uv sync --locked` 重新編譯。
 修改計分時請在 `tests/scoring/cases.json` 補上牌例。
 
