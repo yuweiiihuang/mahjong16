@@ -3,9 +3,11 @@ import argparse
 import json
 from http.cookiejar import CookieJar
 from pathlib import Path
+from time import sleep
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, Request, build_opener
+from uuid import uuid4
 
 
 def main() -> None:
@@ -49,15 +51,24 @@ def main() -> None:
         assert status == 200 and not json.loads(body)['room']['host']
         status, body = request(host, '/api/room/start', {})
         assert status == 200 and json.loads(body)['room']['started']
-        status, body = request(host, '/api/room/state')
-        state = json.loads(body)
-        if not state['legal_actions']:
-            status, body = request(host, f"/api/room/state?after={state['version']}")
-            state = json.loads(body)
-        assert status == 200 and state['legal_actions']
-        action = {'version': state['version'], 'request_id': 'container-smoke',
-                  'action': state['legal_actions'][0]}
-        assert request(host, '/api/room/action', action)[0] == 200
+        # Seats are drawn at the start, so the friend may have to act before the host can.
+        host_acted = False
+        for _ in range(100):
+            for client in (guest, host):
+                status, body = request(client, '/api/room/state')
+                state = json.loads(body)
+                assert status == 200
+                if not state['legal_actions']:
+                    continue
+                action = {'version': state['version'], 'request_id': str(uuid4()),
+                          'action': state['legal_actions'][0]}
+                status, _ = request(client, '/api/room/action', action)
+                assert status in (200, 409)  # 409: another seat acted first, so look again.
+                host_acted = client is host and status == 200
+            if host_acted:
+                break
+            sleep(0.2)
+        assert host_acted
         assert request(guest, '/api/state')[0] == 200
     finally:
         request(guest, '/api/room/leave', {})
