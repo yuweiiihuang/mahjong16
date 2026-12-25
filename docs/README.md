@@ -23,4 +23,20 @@
 | 查帳號與玩家 ID 的設計決策 | [身分架構決策](adr/0001-account-player-identity.md) |
 | 驗收桌面、手機橫向與瀏覽器操作 | [Web 測試指南](../tests/web/README.md) |
 
-協作、議題與領域用語指引由 [AGENTS.md](../AGENTS.md) 索引。
+## 程式結構
+
+網頁牌桌和無介面入口共用同一套規則引擎與電腦玩家。
+
+```mermaid
+flowchart TD
+    browser["瀏覽器畫面<br>ui/web"] --> web["牌桌伺服器與多人房<br>app/web.py、app/web_rooms.py"]
+    headless["無介面入口與模擬工具<br>app/episode.py、app/session、scripts"] --> domain
+    headless --> bots
+    web --> domain["行牌規則與結算<br>domain"]
+    domain --> engine["計台引擎（Rust）<br>engine"]
+    web --> bots["電腦玩家<br>bots"]
+    web --> store["牌譜保存<br>app/hand_store.py，SQLite"]
+```
+
+場規與計分表的設定檔在 `configs/`。參與開發見 [CONTRIBUTING.md](../CONTRIBUTING.md)，
+領域用語見 [GLOSSARY.md](../GLOSSARY.md)。

@@ -10,6 +10,23 @@
 - 以胡牌為目標，不看台數。改變底台或台數表不會改變打法。
 - 場規不在輸入裡。它只從引擎給的合法動作中選，所以各種四人場規都能用，但棋力可能不同。
 
+## 強度
+
+一席進階對三席標準，使用預設場規，底 100、每台 20，共 8,192 局：
+
+| | 胡牌率 | 每局平均輸贏 |
+| --- | --- | --- |
+| 進階 | 31.5%（±1.0） | +20.3（±4.0） |
+| 標準（三席平均） | 22.0%（±0.5） | −6.8（±2.0） |
+
+括號是 95% 誤差範圍，流局率 2.6%。這個結果只比較兩種電腦，沒有量過和真人對打的強度，也沒有量過其他場規。
+以種子 1 到 8 各執行一次下面的命令，再把結果合計：
+
+```bash
+uv run --locked python scripts/eval_league.py --hands 16 --matches 64 --seed 1 --quiet \
+  advanced=neural greedy1=greedy greedy2=greedy greedy3=greedy
+```
+
 ## 模型授權與來源
 
 模型檔和本專案的程式一樣採 [MIT](../LICENSE)。它從 [MeowCaTS](https://github.com/fight5566jay/MeowCaTS_1.0) 的自我對局學來，不含它的程式碼。
@@ -28,3 +45,4 @@
 2. 更新 `app/ai_history.py` 的 `ADVANCED_STRATEGY`。牌譜用這個名稱記錄每一手由哪個模型決定，
    舊名稱要留在 `STRATEGY_LEVELS`，舊牌譜才能正確顯示強度。
 3. 更新 `tests/bots/test_neural.py` 的固定選擇序列。
+4. 重新量測[強度](#強度)。

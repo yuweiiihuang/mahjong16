@@ -21,6 +21,7 @@ def claim_env(**options):
     return env
 
 
+@pytest.mark.rule(id="CPG-UPSTREAM")
 @pytest.mark.parametrize('order', [[0, 1, 2, 3], [2, 0, 3, 1]])
 def test_upstream_kong_is_forbidden_but_other_seats_can_kong(order):
     for offset in (1, 2, 3):
@@ -43,6 +44,7 @@ def test_upstream_kong_is_forbidden_but_other_seats_can_kong(order):
             assert env.claims == [] and env.reaction_responses == {}
 
 
+@pytest.mark.rule(id="CPG-KAKAN")
 @pytest.mark.parametrize('supplement', [False, True])
 def test_pong_cannot_add_kong_until_next_normal_draw(supplement):
     env = claim_env()
@@ -71,6 +73,7 @@ def test_pong_cannot_add_kong_until_next_normal_draw(supplement):
     assert {'type': 'KAKAN', 'tile': 1} in env.legal_actions(1)
 
 
+@pytest.mark.rule(id="CPG-CHI")
 def test_chi_blocks_all_copies_for_one_discard_and_resets_next_hand():
     env = claim_env()
     env.players[0].hand = [2]
@@ -95,6 +98,7 @@ def test_chi_blocks_all_copies_for_one_discard_and_resets_next_hand():
     assert all(p.chi_discard_lock is None and not p.pong_waiting_draw for p in env.players)
 
 
+@pytest.mark.rule(id="CPG-CHI")
 def test_chi_excludes_an_otherwise_valid_ting_discard():
     candidate = {'type': 'TING', 'tile': 2, 'from': 'hand', 'waits': [27]}
     for allowed in (False, True):
