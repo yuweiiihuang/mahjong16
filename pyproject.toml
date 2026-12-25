@@ -1,12 +1,13 @@
 [project]
 name = "mahjong16"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-hosted Taiwanese 16-tile mahjong web table with a Python rules engine and bots"
 license = "MIT"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "mahjong16-engine",
+    "numpy>=2.3.3",
     "rich>=14.1.0",
 ]
 

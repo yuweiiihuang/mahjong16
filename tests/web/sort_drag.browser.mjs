@@ -32,7 +32,7 @@ export async function checkSortDrag(tab, rounds = 12) {
     const moved = actual.indexOf(source.group);
     assert.ok(from === 0 ? moved > from : moved < from,
       `drop ${i + 1}: dragging across the row must change the order`);
-    // Fixed flex slots must not retain the old implementation's translated cards.
+    // Cards in fixed flex slots must not keep a drag translation.
     // Use DOM styles here: the CUA read-only evaluator can cache layout rectangles.
     after.cards.forEach((card, slot) => {
       assert.ok(!/transform\s*:\s*(?!none)[^;]+/.test(card.style),

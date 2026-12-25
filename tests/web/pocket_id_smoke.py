@@ -347,7 +347,7 @@ def main() -> None:
             ], encoding='utf-8'))
             assert all(players in result['players'] for players in records)
             assert multiplayer[1]['player_id'] in result['ids']
-            # Entering no longer deals a hand, so prove identity through the account's own records.
+            # Entering does not deal a hand, so prove identity through the account's own records.
             status, _, payload = request(table_port, '/api/sessions',
                                          headers={'Cookie': restored_session})
             assert status == 200

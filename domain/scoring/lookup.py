@@ -9,37 +9,67 @@ from mahjong16_engine import AWARDS
 from .score_types import ScoringTable
 
 
-_SCORING_DIR = Path(__file__).resolve().parents[2] / "configs" / "scoring"
-
-
 @lru_cache(maxsize=16)
 def load_scoring_assets(profile_name: str, override_path: str | None = None) -> ScoringTable:
-    """Load the tai for each award and their labels from JSON.
+    """Load a scoring profile and labels from JSON, never substituting another table.
 
-    Reads ``override_path``, else the ``MAHJONG16_SCORING_JSON`` environment variable, else
-    ``configs/scoring/profiles/<profile_name>.json``.
+    ``override_path`` (or env var ``MAHJONG16_SCORING_JSON``) names the only file to read.
+    Without either, the profile's own file under ``configs/scoring/profiles/`` is used.
 
     JSON shapes supported:
       - { "profiles": { "<profile>": {...} }, "labels": {...} }
       - { "<profile>": {...}, "labels": {...} }
       - { "<profile key>": <int>, ... }  # per-profile export
 
+    Args:
+      profile_name: Profile key to load (e.g., 'taiwan_base').
+      override_path: Optional explicit JSON file path.
+
+    Returns:
+      ScoringTable with values and labels for the profile.
+
     Raises:
-      FileNotFoundError: When the file does not exist. No other table is used in its place.
-      ValueError: When the profile is missing or names an award the engine does not have.
+      FileNotFoundError: When the requested file or profile does not exist.
+      ValueError: When the file is not valid JSON, has no table for the profile, or
+        has a scoring key without a label or an award the engine does not have.
     """
-    override = override_path or os.environ.get("MAHJONG16_SCORING_JSON")
-    path = Path(override) if override else _SCORING_DIR / "profiles" / f"{profile_name}.json"
-    if not path.is_file():
-        raise FileNotFoundError(f"Scoring table not found: {path}")
-    table, labels = _extract_table_and_labels(
-        json.loads(path.read_text(encoding="utf-8")), profile_name)
+    path_str = override_path or os.environ.get("MAHJONG16_SCORING_JSON")
+    if path_str:
+        candidates = [Path(path_str)]
+    else:
+        configs_dir = _project_root() / "configs"
+        candidates = [
+            configs_dir / "scoring" / "profiles" / f"{profile_name}.json",
+            # Older layouts of the same profile.
+            configs_dir / "profiles" / f"{profile_name}.json",
+            configs_dir / f"{profile_name}.json",
+        ]
+    path = next((p for p in candidates if p.is_file()), None)
+    if path is None:
+        raise FileNotFoundError(
+            f"Scoring table for profile '{profile_name}' not found at {candidates[0]}.")
+    table, labels = _extract_table_and_labels(_read_json(path), profile_name)
     if not isinstance(table, dict):
-        raise ValueError(f"Scoring profile '{profile_name}' missing in {path}")
+        raise ValueError(f"{path} has no scoring table for profile '{profile_name}'.")
+    resolved = _resolve_labels(profile_name, table, labels)
     unknown = sorted(set(table) - set(AWARDS))
     if unknown:
-        raise ValueError(f"Unknown awards in {path}: {', '.join(unknown)}")
-    return ScoringTable(values=table, labels=_resolve_labels(profile_name, table, labels))
+        raise ValueError(f"{path} has unknown awards: {', '.join(unknown)}")
+    return ScoringTable(values=table, labels=resolved)
+
+
+def _read_json(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{path} is not valid JSON: {error}") from error
+
+
+def _project_root() -> Path:
+    try:
+        return Path(__file__).resolve().parent.parent.parent
+    except Exception:
+        return Path.cwd()
 
 
 def _extract_table_and_labels(data: object, profile_name: str):
@@ -73,7 +103,7 @@ def _resolve_labels(profile_name: str, table: dict[str, object], explicit_labels
     if not resolved:
         raise ValueError(
             f"Scoring labels missing for profile '{profile_name}'. "
-            "Provide labels in the same JSON or update configs/scoring/labels.json."
+            "Provide labels in the same JSON or update configs/labels.json."
         )
 
     missing = [key for key in table.keys() if not str(resolved.get(key, "")).strip()]
@@ -81,7 +111,7 @@ def _resolve_labels(profile_name: str, table: dict[str, object], explicit_labels
         missing_str = ", ".join(sorted(missing))
         raise ValueError(
             f"Scoring labels missing entries for profile '{profile_name}': {missing_str}. "
-            "Update configs/scoring/labels.json or include labels alongside the profile."
+            "Update configs/labels.json or include labels alongside the profile."
         )
 
     return resolved
@@ -89,4 +119,13 @@ def _resolve_labels(profile_name: str, table: dict[str, object], explicit_labels
 
 @lru_cache(maxsize=1)
 def _load_default_labels() -> dict[str, str]:
-    return json.loads((_SCORING_DIR / "labels.json").read_text(encoding="utf-8"))
+    configs_dir = _project_root() / "configs"
+    scoring_dir = configs_dir / "scoring"
+    path = scoring_dir / "labels.json"
+    if not path.is_file():
+        legacy = configs_dir / "labels.json"
+        if not legacy.is_file():
+            return {}
+        path = legacy
+    data = _read_json(path)
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}

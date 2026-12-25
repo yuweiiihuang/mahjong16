@@ -14,7 +14,7 @@ from typing import IO
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Hosts mount records and secrets here at startup; /opt only has files in MeowCaTS builds.
+# Hosts mount records and secrets here at startup. Nothing belongs in /opt.
 EMPTY = ("home/", "opt/", "run/secrets/", "tmp/", "var/lib/mahjong16/")
 PRIVATE = re.compile(r"(^|/)\.env[^/]*$|\.sqlite3?(-\w+)?$|(^|/)(stage|pocket|gateway)\.env$")
 

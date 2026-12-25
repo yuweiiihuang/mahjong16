@@ -24,12 +24,12 @@
 標籤和版本號不同、變更紀錄缺項、提交不在 `main` 或任何測試失敗時，都不會發布。已發布的版本不能覆寫，
 有問題就發下一版。
 
-第一次發布後，映像預設是私人的。到 GitHub 的套件設定把 `mahjong16` 改成公開，別人才能下載。
-公開後不能再改回私人。
+映像發布後就是公開的，不登入也能下載，也不能再改回私人。由 GitHub Actions 建立的套件會
+[沿用儲存庫的可見度](https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions#default-permissions-and-access-settings-for-packages-modified-through-workflows)，
+不必另外設定。
 
 ## 映像內容
 
-每版發布一個標準映像，例如 `v0.2.0`，支援 amd64 與 arm64，電腦對手是內建 AI。
-[MeowCaTS](meowcats.md) 不放進發布的映像，需要的人自行建置。
+每版發布一個標準映像，例如 `v0.2.0`，支援 amd64 與 arm64，包含標準與[進階](advanced-ai.md)電腦對手。
 流程用 [`check_image.py`](../scripts/check_image.py) 核對 `/app` 的程式檔和 Git 追蹤的內容完全相同，
 也確認映像沒有牌譜、通行碼或環境設定檔。Rust 引擎在建置階段編譯，映像只裝編譯好的套件，沒有 Rust 工具。帳號、金鑰、網址與牌譜都留在主機上，啟動時才掛載。

@@ -6,6 +6,7 @@ import base64
 import hmac
 from copy import deepcopy
 from dataclasses import asdict
+import html
 import json
 import logging
 import math
@@ -16,14 +17,14 @@ import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlsplit
 from uuid import uuid4
 
-from app.web_ai import NativeSearches
+from app.web_ai import AdvancedAI, load_advanced_ai
 from app.episode import observation as bot_observation
 from app.web_rooms import RoomRegistry, WebRoom, legal_match, player_name
 from app.hand_store import HandStore, PersistentHandRecorder, RecordingError, _now
-from app.ai_history import public_ai_failure
+from app.ai_history import ADVANCED_STRATEGY, public_ai_failure
 
 from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import engine_version, replay_hand
@@ -39,6 +40,23 @@ from domain.scoring.score_types import ScoringContext, ScoringTable
 WEB_ROOT = Path(__file__).resolve().parents[1] / 'ui' / 'web'
 MAX_PASSCODE_FAILURES = 5
 PASSCODE_WAIT_SECONDS = 30
+MAX_LOGIN_TARGET = 1024
+
+
+def login_target(requested: str) -> str:
+    """Return the table page to open after signing in, or the home page.
+
+    Only the query of the root page survives, re-encoded behind a fixed '/?', so the result can
+    never name another site or add a response header.
+    """
+    try:
+        url = urlsplit(requested)
+        query = parse_qsl(url.query) if len(requested) <= MAX_LOGIN_TARGET else []
+    except ValueError:
+        return '/'
+    if url.scheme or url.netloc or url.path != '/' or not query:
+        return '/'
+    return '/?' + urlencode(query)
 
 
 class PracticeRecoveryBlocked(ValueError):
@@ -54,7 +72,7 @@ class WebTable:
     def __init__(self, seed: int | None = None, human_pids: set[int] | None = None, *,
                  record_store: HandStore | None = None, defer_recording: bool = False,
                  player_id: str | None = None, waiting: bool = False,
-                 ai_service: NativeSearches | None = None):
+                 ai_service: AdvancedAI | None = None):
         self.human_pids = {0} if human_pids is None else set(human_pids)
         self.auto_ting_discard = [True] * 4
         self.ai_service = ai_service
@@ -171,7 +189,7 @@ class WebTable:
 
     @classmethod
     def restore(cls, document: dict, store: HandStore, *,
-                ai_service: NativeSearches | None = None) -> WebTable:
+                ai_service: AdvancedAI | None = None) -> WebTable:
         """Verify a durable prefix before restoring it; never reapply settled payments."""
         metadata = deepcopy(document['metadata'])
         recovery = metadata.get('recovery', {})
@@ -301,6 +319,10 @@ class WebTable:
             if pending_key != key:
                 self.cancel_ai()
                 key = (self.table_id, self.round, self.decision_version, pid)
+            elif search.expired():
+                self.cancel_ai()
+                self.fail_ai(pid, 'TimeoutError')
+                return self.bot.choose(bot_observation(self.env, pid))
             elif not search.future.done():
                 return None
             else:
@@ -308,16 +330,16 @@ class WebTable:
                 try:
                     action = search.future.result()
                     if action not in self.env.legal_actions(pid):
-                        raise ValueError('Illegal native action')
+                        raise ValueError('Illegal advanced AI action')
                     return action
                 except Exception as error:
-                    logging.exception('Native seat decision failed')
+                    logging.exception('Advanced seat decision failed')
                     self.fail_ai(pid, type(error).__name__)
                     return self.bot.choose(bot_observation(self.env, pid))
         if self.ai_service is None:
             self.fail_ai(pid, 'unavailable')
         else:
-            search = self.ai_service.submit(bot_observation(self.env, pid), self.env.rules)
+            search = self.ai_service.submit(bot_observation(self.env, pid))
             if search is not None:
                 self.ai_pending = (key, pid, search)
                 return None
@@ -396,7 +418,7 @@ class WebTable:
             }
             if source == 'bot':
                 self.env.recorder.step_context.update(
-                    strategy=('meowcats_2000' if self.ai_levels[pid] == 'advanced'
+                    strategy=(ADVANCED_STRATEGY if self.ai_levels[pid] == 'advanced'
                               and not self.ai_failures[pid] else 'greedy'),
                     ai_failure=self.ai_failures[pid])
             if self.request_id is not None:
@@ -614,7 +636,7 @@ class WebHandler(SimpleHTTPRequestHandler):
     access_blocked_until = 0.0
     trusted_identity_issuer = ''
     record_store: HandStore | None = None
-    ai_service: NativeSearches | None = None
+    ai_service: AdvancedAI | None = None
 
     def __init__(self, request, client_address, server):
         # Cookies ignore ports: isolate local test servers from the user's live table.
@@ -677,7 +699,7 @@ class WebHandler(SimpleHTTPRequestHandler):
         status = self.check_passcode(supplied) if supplied.startswith(b'Basic ZnJpZW5kO') else 401
         if status != 200:
             if self.command in ('GET', 'HEAD') and path in ('/', '/access/login'):
-                self.access_form()
+                self.access_form(target=self.path)
                 return False
             self.send_response(status)
             self.send_header('Cache-Control', 'no-store')
@@ -719,13 +741,14 @@ class WebHandler(SimpleHTTPRequestHandler):
                 return 429
             return 401
 
-    def access_form(self, status: int = 200) -> None:
-        """Show the passcode form without triggering a browser auth dialog."""
+    def access_form(self, status: int = 200, target: str = '/') -> None:
+        """Show the passcode form, keeping the requested page for after the sign-in."""
         page = (WEB_ROOT / 'access.html').read_text(encoding='utf-8')
         wait = self.access_wait() or 1
         error = {401: '通行碼不正確，請再試一次。',
                  429: f'猜錯太多次，請等 {wait} 秒後再試。'}.get(status, '')
         page = page.replace('<!--error-->', error)
+        page = page.replace('<!--next-->', html.escape(login_target(target)))
         payload = page.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
@@ -749,14 +772,16 @@ class WebHandler(SimpleHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', 0))
             if not 0 < length <= 4096:
                 raise ValueError
-            password = parse_qs(self.rfile.read(length).decode('utf-8')).get('password', [''])[0]
+            form = parse_qs(self.rfile.read(length).decode('utf-8'))
+            password = form.get('password', [''])[0]
+            target = login_target(form.get('next', ['/'])[0])
         except (ValueError, UnicodeError):
             self.send_error(400)
             return
         supplied = b'Basic ' + base64.b64encode(f'friend:{password}'.encode('utf-8'))
         status = self.check_passcode(supplied)
         if status != 200:
-            self.access_form(status)
+            self.access_form(status, target)
             return
         # Only a form login ends the run: a script that sends the header with every request
         # would otherwise keep clearing the count for someone else who is guessing.
@@ -766,7 +791,7 @@ class WebHandler(SimpleHTTPRequestHandler):
         host = urlsplit('http://' + self.headers.get('Host', '')).hostname
         secure = '' if host in ('127.0.0.1', 'localhost', '::1') else '; Secure'
         self.send_response(303)
-        self.send_header('Location', '/')
+        self.send_header('Location', target)
         self.send_header('Cache-Control', 'no-store')
         self.send_header('Set-Cookie',
                          f'{self.access_cookie}={expires}.{self.access_signature(expires)}; '
@@ -1264,13 +1289,7 @@ def main() -> None:
                         help='Protect all requests with a passcode read from this file.')
     parser.add_argument('--trusted-identity-issuer', default='',
                         help='Trust the private gateway subject only with its Basic credential.')
-    parser.add_argument('--meowcats-bridge', type=Path,
-                        help='Explicitly built MeowCaTS bridge for advanced seat AI.')
-    parser.add_argument('--meowcats-runtime', type=Path,
-                        help='Matching native runtime with fixed 2000-sample configuration.')
     args = parser.parse_args()
-    if bool(args.meowcats_bridge) != bool(args.meowcats_runtime):
-        parser.error('Specify both --meowcats-bridge and --meowcats-runtime')
     if args.trusted_identity_issuer and not args.access_password_file:
         parser.error('--trusted-identity-issuer requires --access-password-file')
     WebHandler.trusted_identity_issuer = args.trusted_identity_issuer
@@ -1292,8 +1311,7 @@ def main() -> None:
     except OSError:
         WebHandler.record_store.close()
         raise
-    if args.meowcats_bridge:
-        WebHandler.ai_service = NativeSearches(args.meowcats_bridge, args.meowcats_runtime)
+    WebHandler.ai_service = load_advanced_ai()
     server.daemon_threads = False
     stop = threading.Event()
     scheduler = threading.Thread(target=WebHandler.rooms.run, args=(stop,), daemon=True)
