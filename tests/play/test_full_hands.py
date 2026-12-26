@@ -13,7 +13,8 @@ from tests.helpers.tile_pool import TilePool
     {}, {"include_flowers": False, "enable_flower_wins": False},
     {"allow_upstream_gang": True, "allow_immediate_kakan_after_pong": True,
      "allow_same_tile_discard_after_chi": True, "allow_open_kong_draw_win": True,
-     "pass_blocks_wins": False, "dead_wall_mode": "gang_plus_one"},
+     "allow_other_end_discard_after_chi": True, "allow_same_tile_discard_after_pong": True,
+     "pass_blocks_pong": False, "pass_blocks_wins": False, "dead_wall_mode": "gang_plus_one"},
 ], ids=["default", "no flowers", "relaxed"])
 def test_random_hands_keep_every_tile_and_balance_payments(options):
     rules = Ruleset(**options)

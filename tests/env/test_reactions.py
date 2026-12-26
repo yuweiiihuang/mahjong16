@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Iterable
 
+import pytest
+
 from domain import Mahjong16Env
 from domain.rules import Ruleset
 from domain.tiles import Tile
@@ -104,20 +106,21 @@ def _chi_lock_env(seat1_hand: list[Tile]) -> Mahjong16Env:
     return env
 
 
-def test_chi_not_offered_when_it_leaves_no_legal_discard():
-    env = _chi_lock_env([Tile.W3, Tile.W3, Tile.W4, Tile.W5])
+@pytest.mark.parametrize("other", [Tile.W3, Tile.W6])
+def test_chi_not_offered_when_it_leaves_no_legal_discard(other):
+    env = _chi_lock_env([Tile.W3, other, Tile.W4, Tile.W5])
     actions = env.legal_actions(1)
     assert {"type": "CHI", "use": [int(Tile.W4), int(Tile.W5)]} not in actions
     assert {"type": "HU"} in actions
-    assert {"type": "PONG"} in actions
+    assert ({"type": "PONG"} in actions) is (other == Tile.W3)
 
 
 def test_chi_offered_when_another_discard_remains():
-    env = _chi_lock_env([Tile.W3, Tile.W6, Tile.W4, Tile.W5])
+    env = _chi_lock_env([Tile.W3, Tile.W7, Tile.W4, Tile.W5])
     chi = {"type": "CHI", "use": [int(Tile.W4), int(Tile.W5)]}
     assert chi in env.legal_actions(1)
     env.step(chi)
     while env.phase == "REACTION":
         env.step({"type": "PASS"})
     assert env.turn == 1
-    assert {"type": "DISCARD", "tile": int(Tile.W6), "from": "hand"} in env.legal_actions()
+    assert {"type": "DISCARD", "tile": int(Tile.W7), "from": "hand"} in env.legal_actions()

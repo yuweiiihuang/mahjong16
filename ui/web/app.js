@@ -235,7 +235,7 @@ function syncProjection(view) {
       || (tingMode && !state.legal_actions.some(candidate =>
       candidate.type === 'TING' && candidate.tile === action.tile && candidate.from === action.from));
     button.setAttribute('aria-pressed', String(box.selected));
-    button.title = box.blocked ? '剛吃進的同牌種，本次不能打出' : '';
+    button.title = box.blocked ? '吃碰後，本次不能打出' : '';
     button.setAttribute('aria-label', `${tileName(box.id)}${box.blocked ? '，本次不能打出' : ''}`);
     button.onclick = () => selectHandTile(action);
     button.style.cssText = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;

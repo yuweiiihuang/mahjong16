@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 FORMAT_VERSION = 1
 # Raise this when a recorded hand would play out, be saved or be scored differently.
 # docs/release.md lists what counts; tests/rules_version/ checks it.
-RULES_VERSION = 3
+RULES_VERSION = 4
 SETUP_FIELDS = ("seat_winds", "opener_pid", "men_feng", "quan_feng", "dealer_streak")
 
 

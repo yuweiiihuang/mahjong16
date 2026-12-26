@@ -253,10 +253,11 @@ fn hand_awards(f: &Facts, t: &mut Tally) -> Result<(), String> {
     t.add(Award::peng_peng_hu, best.2 as i64);
     t.add(Award::ping_hu, best.3 as i64);
 
-    if let Some(r) = f.ready.filter(|r| r.calls == 0) {
-        if r.from_deal {
+    if let Some(r) = f.ready {
+        // Before the dealer's first discard only its own concealed kongs can be on the table.
+        if r.from_deal && (r.calls == 0 || f.dealer_streak.is_some()) {
             t.add(Award::tian_ting, 1);
-        } else if r.discards <= 8 {
+        } else if r.calls == 0 && r.discards <= 8 {
             t.add(Award::di_ting, 1);
         }
     }
