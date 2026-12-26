@@ -801,7 +801,10 @@ test('compass prints every seat wind and whose turn it is', t => {
     view.updateIndicator(state);
     assert.deepEqual(values(), ['西','北','東','南']);
     assert.deepEqual(lit(), [['西','北','東','南'][actor]]);
-    assert.deepEqual(face.blocks.filter(block => block.color === '#efbd62').map(block => block.at), [sides[actor]]);
+    // Bands follow the base plate, own seat first: full colour to act, a pale tint of it otherwise.
+    assert.deepEqual(face.blocks.slice(1,5).map(block => block.at), sides);
+    assert.deepEqual(face.blocks.slice(1,5).map(block => block.color),
+      ['#76cbd8','#b9a0e6','#efbd62','#ed8690'].map((color, seat) => seat === actor ? color : color+'59'));
     assert.deepEqual(face.prints.slice(0,4).map(print => print.at), sides);
     assert.deepEqual(count.prints.map(print => print.value), ['28']);
   }
@@ -819,6 +822,7 @@ test('compass prints every seat wind and whose turn it is', t => {
   for (const before of [null, {...state, waiting:true, actor:null, seat_winds:[null,null,null,null], opener:null}]) {
     view.updateIndicator(before);
     assert.deepEqual(values(), [], 'nothing to name before seats are drawn');
+    assert.equal(new Set(face.blocks.slice(1,5).map(block => block.color)).size, 1, 'and no seat colour');
     assert.equal(view.wallMark.visible, false);
   }
 });

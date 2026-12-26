@@ -26,7 +26,10 @@ const WIND_TILE = { E: 27, S: 28, W: 29, N: 30 }, WIND_ORDER = Object.keys(WIND_
 const PIPS = {1:[[0,0]], 2:[[-1,-1],[1,1]], 3:[[-1,-1],[0,0],[1,1]], 4:[[-1,-1],[1,-1],[-1,1],[1,1]],
   5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]], 6:[[-1,-1],[-1,0],[-1,1],[1,-1],[1,0],[1,1]]};
 const COMPASS_PIXELS = 240;
-const COMPASS_LIT = '#efbd62', COMPASS_IDLE = '#e6e2d0';
+// Seat colours, the same as --wind-* in style.css, which a canvas cannot read. A side is a pale tint
+// of its colour until its player is to act; it is plain while the winds are unknown.
+const WIND_COLORS = {E:'#efbd62', S:'#ed8690', W:'#76cbd8', N:'#b9a0e6'};
+const COMPASS_TINT = '59', COMPASS_PLAIN = '#e6e2d0';
 const DISCARD_FALLBACK_MS = 1000;
 
 // The five faces seen on a standing die. Opposite faces add up to seven, and 1, 2, 3 run
@@ -281,12 +284,13 @@ export class MahjongTableView {
       {box:[-x,-y,2*x-inset,band], wind:[0,-y+mid], dice:[-x+.36,-y+band-.22]},
       {box:[-x,-y+inset,band,2*y-inset], wind:[-x+mid,0], dice:[-x+mid,y-.24]},
     ];
-    sides.forEach(({box, wind}, seat) => {
+    sides.forEach(({box, wind:spot}, seat) => {
       const pid = order[(ownSeat+seat)%4];
       const active = Boolean(state) && !state.done && state.phase !== 'REACTION' && state.actor === pid;
-      block(...box,active?COMPASS_LIT:COMPASS_IDLE);
-      const label = started && WIND_LABELS[state.seat_winds?.[pid]];
-      if (label) this.printCompass(ctx,label,...wind,.41,
+      const wind = started ? state.seat_winds?.[pid] : null, color = WIND_COLORS[wind];
+      block(...box,color ? color+(active ? '' : COMPASS_TINT) : COMPASS_PLAIN);
+      const label = WIND_LABELS[wind];
+      if (label) this.printCompass(ctx,label,...spot,.41,
         active?'#102d29':'#6f7f74',active?700:500);
     });
     block(-x+inset,-y+inset,2*(x-inset),2*(y-inset),'#ebe7d6');
