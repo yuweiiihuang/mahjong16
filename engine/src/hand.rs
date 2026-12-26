@@ -750,8 +750,9 @@ impl Hand {
         let claim = self.best().map(|(pid, a)| (pid, a.clone()));
         // A ready player may still win with the replacement tile, unless it let a win go.
         let kong_may_win = claim.as_ref().is_some_and(|(pid, _)| {
-            !self.players[*pid].win_blocked
-                && !(self.rules.pass_blocks_wins && self.reactions(*pid).contains(&Action::Win))
+            let lets_win_go =
+                self.rules.pass_blocks_wins && self.reactions(*pid).contains(&Action::Win);
+            !self.players[*pid].win_blocked && !lets_win_go
         });
         let mut let_go = [false; SEATS];
         for (pid, given_up) in let_go.iter_mut().enumerate() {

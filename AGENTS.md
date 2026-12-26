@@ -15,7 +15,7 @@
 ## Environment & Validation
 - Use the locked `.venv` for project tools. Run `uv sync --locked` when creating it or when dependency inputs change.
 - For headless engine and Web smoke checks, run `.venv/bin/python -m pytest -q tests/bots/test_greedy_variants.py tests/app/session/test_service.py tests/web/test_web_table.py`. Read `scripts/README.md` when working on simulation or analysis tools.
-- During development, run tests for the changed behavior and shared callers. Before publishing code, test, or runtime-configuration changes, run `pytest -q`; for frontend changes, also run `node --test tests/web/*.mjs`. Reuse passing results while the tested files, dependencies, and scope remain unchanged.
+- During development, run tests for the changed behavior and shared callers. Before publishing code, test, or runtime-configuration changes, run `pytest -q`; for frontend changes, also run `node --test tests/web/*.mjs`; for changes in `engine/`, also run the Rust format and lint commands in `CONTRIBUTING.md`. Reuse passing results while the tested files, dependencies, and scope remain unchanged.
 - For UI layout or interaction changes, check the affected desktop and mobile layouts in a browser. Read `tests/web/README.md` for browser checks; the Node suite does not execute the drag helper or prove WebGL/touch behavior.
 - For new, modified, or audited tests, use `.agents/skills/mahjong-test-audit/SKILL.md`.
 
