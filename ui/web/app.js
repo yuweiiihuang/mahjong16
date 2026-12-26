@@ -9,8 +9,11 @@ import { renderScoreChart } from './session-chart.mjs?v=session-reveal-1';
 import { meldCuePosition } from './meld-cue.mjs?v=below-1';
 import { WIND_LABELS, doorWinds, roundName, tableLabel } from './door-wind.mjs?v=compass-4';
 
+const publicMode = document.documentElement.hasAttribute('data-public');
+const storage = publicMode ? sessionStorage : localStorage;
+
 // shortcut: carries settings saved before the rename; drop once returning players have loaded it.
-try {
+if (!publicMode) try {
   for (const key of Object.keys(localStorage).filter(key => key.startsWith('qinghe-'))) {
     const renamed = 'mahjong16-' + key.slice('qinghe-'.length);
     if (localStorage.getItem(renamed) === null) localStorage.setItem(renamed, localStorage.getItem(key));
@@ -32,7 +35,7 @@ const resizeTable = () => tableView?.resize();
 window.addEventListener('orientationchange', resizeTable);
 window.addEventListener('resize', resizeTable);
 
-let playerName = localStorage.getItem('mahjong16-player-name') || '';
+let playerName = storage.getItem('mahjong16-player-name') || '';
 let names = [playerName || '玩家', '陳予安', '林小滿', '周子墨'];
 const winds = ['東', '南', '西', '北'];
 const labels = {DISCARD:'出牌', TING:'聽', HU:'胡', PASS:'過', CHI:'吃', PONG:'碰', GANG:'槓', ANGANG:'暗槓', KAKAN:'加槓', DRAW_GAME:'流局'};
@@ -40,24 +43,24 @@ let replay = null;
 function displayedState() { return replay ? replay.frames[replay.index].state : state; }
 let state, selected = null, busy = false, playbackFrame = null, tingMode = false;
 let tingPassed = false;
-let autoTingDiscard = localStorage.getItem('mahjong16-auto-ting-discard') !== 'false';
+let autoTingDiscard = storage.getItem('mahjong16-auto-ting-discard') !== 'false';
 // Show the waits panel and the 過水 mark. The question before letting a win go always appears.
-let hints = localStorage.getItem('mahjong16-hints') !== 'false';
-let chiMode = localStorage.getItem('mahjong16-chi-mode') === 'tiles' ? 'tiles' : 'groups';
+let hints = storage.getItem('mahjong16-hints') !== 'false';
+let chiMode = storage.getItem('mahjong16-chi-mode') === 'tiles' ? 'tiles' : 'groups';
 let chiSelection = null;
 let pendingReaction = null;
 // The choice that lets a win go, until the player confirms it or goes back.
 let winPass = null;
 let aiWaitSince = null;  // When the player started waiting on a pending native search.
-let sound = localStorage.getItem('mahjong16-sound') === 'true';
-let pace = ['fast','natural','relaxed'].includes(localStorage.getItem('mahjong16-pace'))
-  ? localStorage.getItem('mahjong16-pace') : 'natural';
-let compact = localStorage.getItem('mahjong16-flat') === 'true';
-const savedTileFont = localStorage.getItem('mahjong16-tile-font');
+let sound = storage.getItem('mahjong16-sound') === 'true';
+let pace = ['fast','natural','relaxed'].includes(storage.getItem('mahjong16-pace'))
+  ? storage.getItem('mahjong16-pace') : 'natural';
+let compact = storage.getItem('mahjong16-flat') === 'true';
+const savedTileFont = storage.getItem('mahjong16-tile-font');
 let tileFont = validTileFont(savedTileFont) ? savedTileFont : DEFAULT_TILE_FONT;
 let sortOrder = [...DEFAULT_ORDER];
 try {
-  const saved = JSON.parse(localStorage.getItem('mahjong16-sort-order'));
+  const saved = JSON.parse(storage.getItem('mahjong16-sort-order'));
   if (validOrder(saved)) sortOrder = saved;
 } catch {} // Ignore invalid saved preferences and use the default order.
 let audio, tableView, roomOffline = false;
@@ -705,8 +708,30 @@ async function request(path,body){
       headers['X-Mahjong16-Decision'] = state.decision_token;
     }
   }
-  const response=await fetch(path,body===undefined?{}:{method:'POST',headers,body:JSON.stringify(body)});
-  const data=await response.json();
+  const options = body === undefined ? {} : {method:'POST',headers,body:JSON.stringify(body)};
+  const key = 'mahjong16-public-token';
+  const token = publicMode && sessionStorage.getItem(key);
+  if (publicMode) {
+    options.credentials = 'omit';
+    if (token) options.headers = {...options.headers, 'X-Mahjong16-Token':token};
+  }
+  const response = await fetch(path, options);
+  const data = await response.json();
+  if (publicMode && token === sessionStorage.getItem(key)) {
+    if (data.code === 'public_token_expired') {
+      sessionStorage.removeItem(key);
+      const code = new URL(location.href).searchParams.get('room');
+      if (path === '/api/home' && code) {
+        return {...await request(path), notice:data.error};
+      }
+      sessionStorage.setItem('mahjong16-notice', data.error);
+      location.replace(code ? `/?room=${encodeURIComponent(code)}` : '/');
+    } else if (data.left) sessionStorage.removeItem(key);
+    else if (data.token) {
+      sessionStorage.setItem(key, data.token);
+      delete data.token;
+    }
+  }
   if (!response.ok) {
     const error = new Error(data.error || '連線失敗');
     error.status = response.status;
@@ -962,7 +987,7 @@ $('modal').addEventListener('cancel', event => {
   help.querySelector('summary').focus({preventScroll:true});
 });
 $('modal').onclick=e=>{const help=$('modal').querySelector('.session-help[open]');if(help&&!help.contains(e.target)){help.open=false;return;}if(e.target===$('modal')){const r=$('modal').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)requestModalClose();}};
-$('sound').onclick=()=>{sound=!sound;localStorage.setItem('mahjong16-sound',sound);updateSound();beep();toast(sound?'音效已開啟':'音效已關閉');};
+$('sound').onclick=()=>{sound=!sound;storage.setItem('mahjong16-sound',sound);updateSound();beep();toast(sound?'音效已開啟':'音效已關閉');};
 function updateSound(){$('sound').innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/>${sound?'<path d="M16 8q4 4 0 8M19 5q7 7 0 14"/>':'<path d="m17 9 5 6m0-6-5 6"/>'}</svg>`;$('sound').setAttribute('aria-label',sound?'關閉音效':'開啟音效');$('sound').setAttribute('aria-pressed',String(sound));}
 updateSound();
 const sortNames = ['萬', '筒', '條', '字'];
@@ -1222,22 +1247,22 @@ $('settings').onclick=()=>{
     autoTingDiscard = next.autoTingDiscard;
     chiMode = next.chiMode; chiSelection = null;
     hints = next.hints;
-    localStorage.setItem('mahjong16-hints', String(hints));
-    localStorage.setItem('mahjong16-chi-mode', chiMode);
-    localStorage.setItem('mahjong16-auto-ting-discard', String(autoTingDiscard));
+    storage.setItem('mahjong16-hints', String(hints));
+    storage.setItem('mahjong16-chi-mode', chiMode);
+    storage.setItem('mahjong16-auto-ting-discard', String(autoTingDiscard));
     tileFont = next.font;
     sortOrder = next.order;
     sound = next.sound;
     compact = next.compact;
     pace = next.pace;
-    localStorage.setItem('mahjong16-tile-font',tileFont);
+    storage.setItem('mahjong16-tile-font',tileFont);
     document.querySelectorAll('img[data-tile-id]').forEach(img => {
       setTileFace(img,Number(img.dataset.tileId),tileFont);
     });
-    localStorage.setItem('mahjong16-pace', pace);
-    localStorage.setItem('mahjong16-sort-order', JSON.stringify(sortOrder));
-    localStorage.setItem('mahjong16-sound', sound);
-    localStorage.setItem('mahjong16-flat', compact);
+    storage.setItem('mahjong16-pace', pace);
+    storage.setItem('mahjong16-sort-order', JSON.stringify(sortOrder));
+    storage.setItem('mahjong16-sound', sound);
+    storage.setItem('mahjong16-flat', compact);
     updateSound();
     document.body.classList.toggle('compact', compact);
     selected = null;
@@ -1259,7 +1284,8 @@ $('new-game').onclick = () => requestModalClose(() => {
 });
 function confirmNewPractice() {
   if (busy) return;
-  modal('建立新對局？', '<p>原對局仍保留在對局紀錄。新對局每位玩家從 1,000 點、東風圈開始。</p><button class="modal-primary" id="confirm-new">建立新對局</button>');
+  const saved = publicMode ? '' : '原對局仍保留在對局紀錄。';
+  modal('建立新對局？', `<p>${saved}新對局每位玩家從 1,000 點、東風圈開始。</p><button class="modal-primary" id="confirm-new">建立新對局</button>`);
   $('confirm-new').onclick = () => newGame();
 }
 function refreshSessionHeaders() {
@@ -1752,7 +1778,7 @@ async function roomCommand(path, body = {}) {
 }
 function rememberPlayerName(name) {
   playerName = name;
-  localStorage.setItem('mahjong16-player-name',name);
+  storage.setItem('mahjong16-player-name',name);
 }
 function nameField(label = '玩家名稱（可選）') {
   return `<label class="setting-row player-name-row" for="player-name">${label}<span><input id="player-name" autocomplete="nickname" placeholder="留空使用預設名稱"><button id="random-name" class="name-random" type="button">隨機</button></span></label>`;
@@ -1783,8 +1809,8 @@ function showRename() {
     finally { busy = false; if (button) button.disabled = false; if (state) render(); }
   };
 }
-function showJoinRoom(code) {
-  modal('加入房間',`<p>按下「加入房間」後才會佔用座位。</p><form id="confirm-join"><label class="setting-row" for="invite-code">房號<input id="invite-code" readonly></label>${nameField()}<div class="join-buttons"><button class="modal-primary" type="submit">加入房間</button><button class="name-random" id="cancel-join" type="button">先不加入</button></div></form>`);
+function showJoinRoom(code, notice = '') {
+  modal('加入房間',`<p>${escapeHtml(notice)}按下「加入房間」後才會佔用座位。</p><form id="confirm-join"><label class="setting-row" for="invite-code">房號<input id="invite-code" readonly></label>${nameField()}<div class="join-buttons"><button class="modal-primary" type="submit">加入房間</button><button class="name-random" id="cancel-join" type="button">先不加入</button></div></form>`);
   $('invite-code').value = code.toUpperCase();
   setupNameField();
   $('confirm-join').onsubmit = event => {
@@ -1910,9 +1936,9 @@ async function openCurrentRoom(code) {
 
 const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
 $('home-install').hidden = !isIPhone || installed
-  || localStorage.getItem('mahjong16-install-tip') === 'hidden';
+  || storage.getItem('mahjong16-install-tip') === 'hidden';
 $('home-install-close').onclick = () => {
-  localStorage.setItem('mahjong16-install-tip', 'hidden'); $('home-install').hidden = true;
+  storage.setItem('mahjong16-install-tip', 'hidden'); $('home-install').hidden = true;
 };
 
 async function showHome(message = '', entry = null) {
@@ -1933,7 +1959,11 @@ async function showHome(message = '', entry = null) {
     start.disabled = !entry.can_start_practice;
     $('home-multiplayer').hidden = Boolean(entry.room_code);
     const practice = entry.practice;
-    if (practice && !entry.room_code) {
+    if (publicMode && practice && !entry.room_code) {
+      room.hidden = false;
+      room.textContent = '返回牌桌';
+      room.onclick = () => location.assign(`/?table=${encodeURIComponent(practice.id)}`);
+    } else if (practice && !entry.room_code) {
       resume.hidden = false;
       resume.classList.toggle('home-main', !entry.can_start_practice);
       $('home-round').textContent = `第 ${practice.round} 局`;
@@ -1950,7 +1980,7 @@ async function showHome(message = '', entry = null) {
         finally { busy = false; if (state) render(); }
       };
     }
-    status.textContent = message || (!entry.can_start_practice && !entry.room_code
+    status.textContent = message || (!publicMode && !entry.can_start_practice && !entry.room_code
       ? '請先打完目前的單人牌局。' : '');
     return entry;
   } catch (error) {
@@ -1972,9 +2002,18 @@ $('home-history').onclick = async ({currentTarget:opener}) => {
 };
 
 (async () => {
+  if (publicMode) {
+    $('home-history').remove();
+    $('hand-history').remove();
+    setInterval(() => {
+      if (state && !roomMode && !busy) request('/api/home').catch(() => {});
+    }, 30000);
+  }
   const parameters = new URL(location.href).searchParams;
   const table = parameters.get('table');
   const code = parameters.get('room')?.toUpperCase();
+  const notice = publicMode && sessionStorage.getItem('mahjong16-notice') || '';
+  if (notice) sessionStorage.removeItem('mahjong16-notice');
   try {
     if (table && !code) {
       await requireTableView();
@@ -1990,10 +2029,10 @@ $('home-history').onclick = async ({currentTarget:opener}) => {
       if (entry.room_code === code) await openCurrentRoom(code);
       else {
         await showHome('', entry);
-        showJoinRoom(code);
+        showJoinRoom(code, entry.notice || notice);
       }
     } else {
-      await showHome();
+      await showHome(notice);
     }
   } catch (error) {
     setTableUrl();

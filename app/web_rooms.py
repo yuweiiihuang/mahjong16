@@ -359,6 +359,8 @@ def legal_match(action: object, legal: list[dict]) -> dict | None:
 class RoomRegistry:
     """Bounded in-memory rooms; one scheduler services all tables."""
 
+    max_rooms = 100
+
     def __init__(self) -> None:
         self.rooms: dict[str, WebRoom] = {}
         self.memberships: dict[str, str] = {}
@@ -371,7 +373,7 @@ class RoomRegistry:
         with self.lock:
             if sid in self.memberships:
                 raise ValueError('請先離開目前房間。')
-            if len(self.rooms) >= 100:
+            if len(self.rooms) >= self.max_rooms:
                 raise ValueError('目前房間已滿，請稍後再試。')
             code = secrets.token_hex(4).upper()
             while code in self.rooms:
@@ -425,7 +427,7 @@ class RoomRegistry:
                     raise ValueError('房號已使用，無法恢復這個牌桌。')
                 previous = room
                 if room is None or room.table.recording_error:
-                    if len(self.rooms) >= 100:
+                    if len(self.rooms) >= self.max_rooms:
                         raise ValueError('目前房間已滿，請稍後再試。')
                     if player_id not in saved['seats']:
                         raise ValueError('這個座位已經讓出，無法續局。')

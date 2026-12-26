@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../../ui/web/app.js', import.meta.url), 'ut
 
 test('each write names the table and decision shown in this tab', async () => {
   let sent;
-  const ctx = appContext({state:null, fetch:async (_path, options) => {
+  const ctx = appContext({publicMode:false, state:null, fetch:async (_path, options) => {
     sent = options.headers;
     return {ok:true, json:async () => ({})};
   }});
@@ -28,4 +28,92 @@ test('each write names the table and decision shown in this tab', async () => {
   assert.equal(sent['X-Mahjong16-Decision'], 'turn');
   await ctx.request('/api/next', {});
   assert.equal(sent['X-Mahjong16-Decision'], undefined);
+});
+
+test('public requests keep the seat credential out of URLs and game state', async () => {
+  const saved = new Map(), sent = [];
+  const ctx = appContext({
+    publicMode:true, state:null, URL,
+    location:{href:'https://example.invalid/',replace:path => sent.push(path)},
+    sessionStorage:{
+      getItem:key => saved.get(key), setItem:(key,value) => saved.set(key,value),
+      removeItem:key => saved.delete(key),
+    },
+    fetch:async (path, options) => {
+      sent.push({path, options});
+      return sent.length < 3
+        ? {ok:true, json:async () => sent.length === 1 ? {token:'private'} : {}}
+        : {ok:false, status:401, json:async () => ({code:'public_token_expired',error:'座位已失效'})};
+    },
+  });
+  vm.runInContext(source.slice(source.indexOf('async function request('),
+    source.indexOf('async function present(')), ctx);
+  const result = await ctx.request('/api/practice', {});
+  assert.equal(result.token, undefined);
+  await ctx.request('/api/state');
+  assert.equal(sent[1].path, '/api/state');
+  assert.equal(sent[1].options.credentials, 'omit');
+  assert.equal(sent[1].options.headers['X-Mahjong16-Token'], 'private');
+  await assert.rejects(ctx.request('/api/start', {}), /座位已失效/);
+  assert.ok(![...saved.values()].includes('private'));
+  assert.equal(sent.at(-1), '/');
+});
+
+test('expired public invitation still prompts to join with the original code', async () => {
+  const saved = new Map([['mahjong16-public-token','old']]);
+  let invite, redirected, heartbeat;
+  const ctx = appContext({
+    publicMode:true, state:null, URL, busy:false, roomMode:false,
+    location:{href:'https://example.invalid/?room=abcd1234',replace:path => {redirected=path;}},
+    sessionStorage:{
+      getItem:key => saved.get(key), setItem:(key,value) => saved.set(key,value),
+      removeItem:key => saved.delete(key),
+    },
+    $:() => ({remove(){}}), setInterval:fn => {heartbeat=fn;},
+    showHome:async()=>{}, setTableUrl(){}, showJoinRoom:(...args)=>{invite=args;},
+    fetch:async (path, options) => options.headers?.['X-Mahjong16-Token']
+      ? {ok:false,status:401,json:async()=>({code:'public_token_expired',error:'座位已失效'})}
+      : {ok:true,json:async()=>({room_code:null})},
+  });
+  vm.runInContext(source.slice(source.indexOf('async function request('),
+    source.indexOf('async function present(')), ctx);
+  await vm.runInContext(source.slice(source.lastIndexOf('(async () => {\n  if (publicMode)'),
+    source.lastIndexOf('setInterval(async () =>')), ctx);
+  assert.equal(redirected, undefined);
+  assert.equal(saved.has('mahjong16-public-token'),false);
+  assert.equal(invite[0],'ABCD1234');
+  assert.match(invite[1],/失效/);
+  ctx.state = {hand:[1]};
+  let path;
+  ctx.request = async url => {path=url;};
+  heartbeat();
+  assert.equal(path,'/api/home');
+});
+
+test('an expired seat on an open room page reloads into the same invitation', async () => {
+  const saved = new Map([['mahjong16-public-token','old']]);
+  let invite;
+  const ctx = appContext({
+    publicMode:true, state:null, URL, busy:false, roomMode:true,
+    location:{href:'https://example.invalid/?room=ABCD1234',replace:path => {
+      ctx.location.href = new URL(path, ctx.location.href).href;
+    }},
+    sessionStorage:{
+      getItem:key => saved.get(key), setItem:(key,value) => saved.set(key,value),
+      removeItem:key => saved.delete(key),
+    },
+    $:() => ({remove(){}}), setInterval(){}, showHome:async()=>{}, setTableUrl(){},
+    showJoinRoom:(...args)=>{invite=args;},
+    fetch:async (path, options) => options.headers?.['X-Mahjong16-Token']
+      ? {ok:false,status:401,json:async()=>({code:'public_token_expired',error:'座位已失效'})}
+      : {ok:true,json:async()=>({room_code:null})},
+  });
+  vm.runInContext(source.slice(source.indexOf('async function request('),
+    source.indexOf('async function present(')), ctx);
+  await assert.rejects(ctx.request('/api/room/state'), /座位已失效/);
+  await vm.runInContext(source.slice(source.lastIndexOf('(async () => {\n  if (publicMode)'),
+    source.lastIndexOf('setInterval(async () =>')), ctx);
+  assert.equal(invite[0],'ABCD1234');
+  assert.match(invite[1],/失效/);
+  assert.equal(saved.size,0);
 });
