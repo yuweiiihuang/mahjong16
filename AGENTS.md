@@ -2,9 +2,9 @@
 
 ## Scope & File Placement
 - Keep rules and deterministic utilities in `domain/`, application entry points in `app/`, and bots in `bots/`.
-- `engine/` is the Rust package that decides which awards a winning hand earns; `domain/scoring/` passes it the hand and the tai table. Do not keep a second copy of a rule in Python. Run `uv sync --locked` after editing it, and add a hand to `tests/scoring/cases.json` with the answer worked out from the rules.
+- `engine/` is the Rust package that checks table rules, decides which awards a winning hand earns and works out the payments; `domain/rules/ruleset.py` and `domain/scoring/` pass it the settings, the hand and the tai table. Do not keep a second copy of a rule in Python. Run `uv sync --locked` after editing it, and add a hand to `tests/scoring/cases.json` with the answer worked out from the rules.
 - Maintain Python entry points for headless play from a source checkout. Use `app.episode.HandEpisode` for a single hand and `app.session.SessionService` for multi-hand sessions.
-- Scripts in `scripts/` may be maintained when required by the task. Put new table options in `domain/rules/ruleset.py`.
+- Scripts in `scripts/` may be maintained when required by the task. Put new table options in `engine/src/rules.rs` and `domain/rules/ruleset.py`.
 - Reserve `docs/` for maintained documentation. Keep generated files, local records, and other
   machine-specific output out of commits.
 

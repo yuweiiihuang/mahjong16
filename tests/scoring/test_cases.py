@@ -64,7 +64,7 @@ def _awards(context):
 
 @pytest.mark.parametrize("case", [pytest.param(_case(**c), id=c["id"]) for c in DATA["cases"]])
 def test_case(case):
-    context = _context(case)
+    context = _context(case, tai_cap=case.get("cap"), award_tai=case.get("tai_by_award"))
     if case.get("reject"):
         with pytest.raises(ValueError):
             score_with_breakdown(context)

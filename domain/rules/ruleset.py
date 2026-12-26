@@ -11,26 +11,25 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
+import mahjong16_engine
 
-_RULE_PROFILE_KEYS = {
-    "include_flowers",
-    "dead_wall_mode",
-    "dead_wall_base",
-    "scoring_overrides_path",
-    "randomize_seating_and_dealer",
-    "enable_wind_flower_scoring",
-    "enable_flower_wins",
-}
+
+# The engine owns the settings; only the file of a table's own scoring values is read here.
+_RULE_PROFILE_KEYS = {*mahjong16_engine.PROFILE_SETTINGS, "scoring_overrides_path"}
+_FILE_NAMES = ("scoring_profile", "rule_profile", "scoring_overrides_path")
 
 
 @dataclass
 class Ruleset:
     """Game rules configuration used by `Mahjong16Env`.
 
+    A setting left as None comes from the rule profile, else from the engine's default. The
+    engine refuses unusable values and settings that cannot go together.
+
     Attributes:
       include_flowers: Whether to include flowers in the wall and auto-replace.
-      n_players: Number of players (default 4).
-      initial_hand: Initial concealed tiles per player (16 for Taiwan variant).
+      n_players: Number of players; only 4 is supported.
+      initial_hand: Initial concealed tiles per player; only 16 is supported.
       allow_chi/pong/gang/hu/ting: Action toggles. `allow_hu` covers both ron and self-draw.
       allow_upstream_gang: Allow an exposed kong on the upstream player's discard.
       allow_immediate_kakan_after_pong: Allow added kongs before the next normal draw.
@@ -38,13 +37,16 @@ class Ruleset:
       dead_wall_mode: 'fixed' or 'gang_plus_one' (one extra reserved per gang).
       dead_wall_base: Base reserved tiles for the dead wall (commonly 16).
       scoring_profile: Key used to load a scoring table from JSON.
-      rule_profile: Key used to load rule toggles (winds, flowers, overrides) from JSON.
-      base_points: Flat amount each opponent pays before multiplying tai.
+      rule_profile: Key used to load a preset from JSON: 'common' or 'no_flowers'.
+      base_points: Flat amount in every payment before multiplying tai.
       tai_points: Monetary value per tai point.
-      scoring_overrides_path: Optional explicit scoring JSON path (defaults from rule profile).
-      randomize_seating_and_dealer: Randomize seat winds/dealer (defaults from rule profile).
-      enable_wind_flower_scoring: Enable wind/flower scoring (defaults from rule profile).
-      enable_flower_wins: Enable flower auto-win detection (defaults from rule profile).
+      tai_cap: Most tai one payment may count, dealer tai included. None means no limit.
+      award_tai: Tai by award name that replace the scoring table's.
+      scoring_overrides_path: Optional explicit scoring JSON path.
+      randomize_seating_and_dealer: Randomize seat winds and dealer.
+      enable_wind_flower_scoring: Enable wind and flower awards.
+      enable_flower_wins: Enable flower auto-win detection. Needs `include_flowers`, and is off
+        when the caller leaves flowers out.
     """
     include_flowers: bool | None = None
     n_players: int = 4
@@ -56,25 +58,23 @@ class Ruleset:
     allow_gang: bool = True
     allow_hu: bool = True
     allow_ting: bool = True
-    allow_upstream_gang: bool = False
-    allow_immediate_kakan_after_pong: bool = False
-    allow_same_tile_discard_after_chi: bool = False
+    allow_upstream_gang: bool | None = None
+    allow_immediate_kakan_after_pong: bool | None = None
+    allow_same_tile_discard_after_chi: bool | None = None
 
     # 殘牌設定
     # - fixed: 固定留 N 張（預設 16）
     # - gang_plus_one: 以 base 為底，每有 1 次槓增加 1 張留置（俗稱「一槓一」）
     dead_wall_mode: str | None = None   # "fixed" | "gang_plus_one"
-    dead_wall_base: int | None = None   # 預設保留 16 張殘牌
+    dead_wall_base: int | None = None
 
-    # ====== 新增：混合式台數計算設定 ======
+    # 台數與收付
     scoring_profile: str = "taiwan_base"
     rule_profile: str = "common"
-    base_points: int = 100
-    tai_points: int = 20
-    # 風位/莊家與花牌相關設定（預設由 rule_profile 提供，可個別覆寫）
-    # - randomize_seating_and_dealer: True 時，重置時隨機莊家與門風座位
-    # - enable_wind_flower_scoring: True 時，開啟圈風/門風/正花/花槓等台數計算
-    # - enable_flower_wins: True 時，啟用七搶一／八仙過海的自動結算判斷
+    base_points: int | None = None
+    tai_points: int | None = None
+    tai_cap: int | None = None
+    award_tai: dict[str, int] | None = None
     scoring_overrides_path: str | None = None
     randomize_seating_and_dealer: bool | None = None
     enable_wind_flower_scoring: bool | None = None
@@ -107,19 +107,15 @@ class Ruleset:
         Raises:
           ValueError: When a value is not usable for its setting.
         """
-        def resolve(name: str) -> Any:
-            value = getattr(self, name)
-            return profile.get(name) if value is None else value
-
-        self.include_flowers = _to_bool("include_flowers", resolve("include_flowers"))
-        self.dead_wall_mode = _to_dead_wall_mode(resolve("dead_wall_mode"))
-        self.dead_wall_base = _to_dead_wall_base(resolve("dead_wall_base"))
-        self.scoring_overrides_path = _clean_optional_str(resolve("scoring_overrides_path"))
-        self.randomize_seating_and_dealer = _to_bool(
-            "randomize_seating_and_dealer", resolve("randomize_seating_and_dealer"))
-        self.enable_wind_flower_scoring = _to_bool(
-            "enable_wind_flower_scoring", resolve("enable_wind_flower_scoring"))
-        self.enable_flower_wins = _to_bool("enable_flower_wins", resolve("enable_flower_wins"))
+        profile = dict(profile)
+        path = profile.pop("scoring_overrides_path", None)
+        if self.scoring_overrides_path is not None:
+            path = self.scoring_overrides_path
+        self.scoring_overrides_path = _clean_optional_str(path)
+        given = {field.name: getattr(self, field.name) for field in fields(self)
+                 if field.name not in _FILE_NAMES}
+        for name, value in mahjong16_engine.resolve_rules(given, profile).items():
+            setattr(self, name, value)
 
 
 def _clean_optional_str(value: Any) -> str | None:
@@ -127,44 +123,6 @@ def _clean_optional_str(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text or None
-
-
-def _to_bool(name: str, value: Any) -> bool:
-    """Read an on/off setting; a missing value means on."""
-    if value is None:
-        return True
-    if isinstance(value, (bool, int, float)) and value in (0, 1):
-        return bool(value)
-    if isinstance(value, str):
-        normalized = value.strip().lower()
-        if normalized in {"true", "1", "yes", "on"}:
-            return True
-        if normalized in {"false", "0", "no", "off"}:
-            return False
-    raise ValueError(f"Rule setting {name} must be true or false, not {value!r}.")
-
-
-def _to_dead_wall_mode(value: Any) -> str:
-    """Read the dead-wall mode; a missing value means a fixed reserve."""
-    if value is None:
-        return "fixed"
-    mode = value.strip().lower() if isinstance(value, str) else value
-    if mode not in ("fixed", "gang_plus_one"):
-        raise ValueError(
-            f"Rule setting dead_wall_mode must be 'fixed' or 'gang_plus_one', not {value!r}.")
-    return mode
-
-
-def _to_dead_wall_base(value: Any) -> int:
-    """Read the number of reserved tiles; a missing value means 16."""
-    if value is None:
-        return 16
-    if isinstance(value, str) and value.strip().isdecimal():
-        return int(value)
-    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-        return value
-    raise ValueError(
-        f"Rule setting dead_wall_base must be a whole number of tiles, not {value!r}.")
 
 
 @lru_cache(maxsize=16)

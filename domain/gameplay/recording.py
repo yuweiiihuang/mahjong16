@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 FORMAT_VERSION = 1
 # Raise this when a recorded hand would play out, be saved or be scored differently.
 # docs/release.md lists what counts; tests/rules_version/ checks it.
-RULES_VERSION = 1
+RULES_VERSION = 2
 STATE_FIELDS = (
     "wall", "discard_pile", "discard_count", "flower_win_type",
     "n_gang", "reaction_queue", "reaction_idx", "claims", "reaction_responses",

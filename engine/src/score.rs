@@ -1,5 +1,6 @@
 //! Tai for one winning hand.
 
+use crate::payments::dealer_tai;
 use crate::shape::{is_win, splits, waits, Counts};
 
 macro_rules! awards {
@@ -48,7 +49,7 @@ pub struct Ready {
 
 pub struct Facts<'a> {
     /// Set only when the winner is the dealer.
-    pub dealer_streak: Option<i64>,
+    pub dealer_streak: Option<u32>,
     /// 0-3 for east, south, west, north.
     pub round_wind: u8,
     pub seat_wind: u8,
@@ -103,7 +104,7 @@ pub fn score(f: &Facts, values: &[i64]) -> Result<Vec<Item>, String> {
         // Fixed, because payments add the same amount when the dealer pays.
         t.items.push(Item {
             award: Award::dealer,
-            base: 2 * streak + 1,
+            base: dealer_tai(streak),
             count: 1,
         });
     }

@@ -17,22 +17,6 @@ class ScoringTable:
     values: Dict[str, int]
     labels: Dict[str, str]
 
-    def get(self, key: str, default: int = 0) -> int:
-        """Fetch integer value for a scoring key with a default fallback.
-
-        Args:
-          key: Scoring item key.
-          default: Fallback value when key is missing or invalid.
-
-        Returns:
-          Integer value for the key or the default.
-        """
-        v = self.values.get(key, default)
-        try:
-            return int(v)
-        except Exception:
-            return default
-
 
 @dataclass
 class Meld:

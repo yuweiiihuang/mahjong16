@@ -142,6 +142,16 @@ test('player details explain dealer payments without adding dealer tai twice', (
   state.settlement.payments = [-120,-220,460,-120];
   cards = render();
   assert.equal(cards[1].children[2].children.at(-1).children[1].textContent,'220');
+  Object.assign(state.settlement, {tai_cap:4, payments:[0,-180,180,0]});
+  cards = render();
+  assert.equal(cards[0].children[2].children[0].textContent,'胡牌 1 台');
+  assert.deepEqual(cards[1].children[2].children.slice(1).map(row=>row.children.map(n=>n.textContent)),
+    [['基本收付','120'],['莊家加台　3 × 20','60'],['付給 贏家','180']]);
+  Object.assign(state.settlement, {tai:9, payments:[0,-180,180,0]});
+  cards = render();
+  assert.equal(cards[0].children[2].children[0].textContent,'胡牌 9 台，上限 4 台');
+  assert.equal(cards[1].children[2].children[0].textContent,'莊・連 2　加 0 台');
+  Object.assign(state.settlement, {tai:1, tai_cap:null});
   state.settlement.payments = [-120,0,120,0];
   cards = render();
   assert.equal(cards[1].children.length,2, 'zero-payment dealer has no redundant detail row');

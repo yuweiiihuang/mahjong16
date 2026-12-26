@@ -33,7 +33,7 @@ flowchart TD
     headless["無介面入口與模擬工具<br>app/episode.py、app/session、scripts"] --> domain
     headless --> bots
     web --> domain["行牌規則與結算<br>domain"]
-    domain --> engine["計台引擎（Rust）<br>engine"]
+    domain --> engine["計台、收付與場規檢查（Rust）<br>engine"]
     web --> bots["電腦玩家<br>bots"]
     web --> store["牌譜保存<br>app/hand_store.py，SQLite"]
 ```
