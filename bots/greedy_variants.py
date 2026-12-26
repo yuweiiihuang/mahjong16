@@ -20,8 +20,19 @@ class GreedyLookaheadStrategy(GreedyBotStrategy):
 
     def __init__(self, rules: Ruleset | None = None) -> None:
         super().__init__()
-        self.allow_same_tile_discard_after_chi = (
-            rules or Ruleset()).allow_same_tile_discard_after_chi
+        self.rules = rules or Ruleset()
+
+    def _locked(self, claimed: int, action: dict) -> set[int]:
+        """Tile kinds that may not be discarded right after this claim."""
+        if action["type"] == "PONG":
+            return set() if self.rules.allow_same_tile_discard_after_pong else {claimed}
+        low, high = sorted(action["use"])
+        locked = set() if self.rules.allow_same_tile_discard_after_chi else {claimed}
+        if high - low == 1 and not self.rules.allow_other_end_discard_after_chi:
+            other = high + 1 if claimed < low else low - 1
+            if other // 9 == claimed // 9:
+                locked.add(other)
+        return locked
 
     def _choose_reaction(self, obs: dict, actions: Sequence[dict]) -> dict:
         live = _live_counts_from_obs(obs)
@@ -37,11 +48,10 @@ class GreedyLookaheadStrategy(GreedyBotStrategy):
                 continue
             hand, melds = _after_claim(obs, action)
             if kind in ("CHI", "PONG"):
-                blocked = (obs["last_discard"]["tile"] if kind == "CHI"
-                           and not self.allow_same_tile_discard_after_chi else None)
+                blocked = self._locked(obs["last_discard"]["tile"], action)
                 outcomes = []
                 for tile in sorted(set(hand)):
-                    if tile == blocked:
+                    if tile in blocked:
                         continue
                     remaining = list(hand)
                     remaining.remove(tile)

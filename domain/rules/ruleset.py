@@ -34,6 +34,11 @@ class Ruleset:
       allow_upstream_gang: Allow an exposed kong on the upstream player's discard.
       allow_immediate_kakan_after_pong: Allow an added kong right after claiming its pong.
       allow_same_tile_discard_after_chi: Allow discarding the just-claimed tile kind.
+      allow_other_end_discard_after_chi: Allow discarding the other end of the chow just claimed,
+        such as 6 after claiming 3 with 4 and 5.
+      allow_same_tile_discard_after_pong: Allow discarding the last copy right after its pong.
+      pass_blocks_pong: 過碰. After letting a pong go, a seat may not pong that tile kind until it
+        discards.
       allow_open_kong_draw_win: Allow winning with the tile that replaces a kong claimed from
         another seat.
       pass_blocks_wins: 過水. After letting a win go, a seat may not win until it draws a tile
@@ -65,6 +70,9 @@ class Ruleset:
     allow_upstream_gang: bool | None = None
     allow_immediate_kakan_after_pong: bool | None = None
     allow_same_tile_discard_after_chi: bool | None = None
+    allow_other_end_discard_after_chi: bool | None = None
+    allow_same_tile_discard_after_pong: bool | None = None
+    pass_blocks_pong: bool | None = None
     allow_open_kong_draw_win: bool | None = None
     pass_blocks_wins: bool | None = None
 

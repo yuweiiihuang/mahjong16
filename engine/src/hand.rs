@@ -23,6 +23,11 @@ pub struct Rules {
     pub allow_upstream_gang: bool,
     pub allow_kakan_after_pong: bool,
     pub allow_same_tile_after_chi: bool,
+    /// Discard the kind at the other end of the chow just claimed.
+    pub allow_other_end_after_chi: bool,
+    pub allow_same_tile_after_pong: bool,
+    /// Letting a pong go blocks it for the same kind until the seat discards.
+    pub pass_blocks_pong: bool,
     /// Win with the tile that replaces a kong claimed from another seat.
     pub allow_open_kong_win: bool,
     /// Letting a win go blocks further wins until the seat draws and discards again.
@@ -103,8 +108,12 @@ pub struct Player {
     /// Discards nobody claimed, and whether each had just been drawn.
     pub river: Vec<(u8, bool)>,
     pub ready: Option<Declared>,
-    /// The tile kind just claimed with a chow, which may not be discarded now.
-    pub chi_lock: Option<u8>,
+    /// Dealer only: was the deal ready, noted when a kong before the first discard changes it.
+    pub dealt_ready: Option<bool>,
+    /// Tile kinds the claim just made keeps from being discarded now.
+    pub locked: Vec<u8>,
+    /// Tile kinds it could have ponged since its last discard, which it may not pong now.
+    pub passed_pongs: Vec<u8>,
     /// Claimed a pong and has not discarded yet.
     pub just_ponged: bool,
     /// May not win until it draws a tile that does not win and discards.
@@ -430,7 +439,7 @@ impl Hand {
             .filter(move |_| !ready)
             .map(|&t| (t, false))
             .chain(me.drawn.map(|t| (t, true)))
-            .filter(|&(t, _)| Some(t) != me.chi_lock)
+            .filter(|&(t, _)| !me.locked.contains(&t))
     }
 
     fn hand_after(&self, pid: usize, tile: u8, drawn: bool) -> Vec<u8> {
@@ -440,6 +449,13 @@ impl Hand {
             me.hand.extend(me.drawn);
         }
         me.hand
+    }
+
+    /// Would some discard leave the dealer ready?
+    fn one_discard_from_ready(&self, pid: usize) -> bool {
+        self.discardable(pid).any(|(tile, drawn)| {
+            !open_waits(&self.hand_after(pid, tile, drawn), &self.players[pid].melds).is_empty()
+        })
     }
 
     fn turn_actions(&self, pid: usize) -> Vec<Action> {
@@ -505,7 +521,7 @@ impl Hand {
             if next && self.rules.allow_chi {
                 self.chows(pid, tile, &mut actions);
             }
-            if self.rules.allow_pong && me.copies(tile) >= 2 {
+            if self.rules.allow_pong && me.copies(tile) >= 2 && !me.passed_pongs.contains(&tile) {
                 actions.push(Action::Pong);
             }
             if self.rules.allow_gang
@@ -534,13 +550,35 @@ impl Hand {
             if !same(a) || !same(b) || me.copies(a) == 0 || me.copies(b) == 0 {
                 continue;
             }
-            // The claimed kind is locked, so something else must be left to discard.
-            let left = me.hand.len() - 2;
-            if left > 0 && me.copies(tile) == left && !self.rules.allow_same_tile_after_chi {
-                continue;
+            // Some kinds are locked, so something else must be left to discard.
+            let locked = self.locked_by_chow(tile, a, b);
+            let mut left = me.clone();
+            left.take(a, 1);
+            left.take(b, 1);
+            if left.hand.is_empty() || left.hand.iter().any(|t| !locked.contains(t)) {
+                actions.push(Action::Chi([a, b]));
             }
-            actions.push(Action::Chi([a, b]));
         }
+    }
+
+    /// Kinds that may not be discarded right after claiming `tile` with `a` and `b`: the same
+    /// kind, and the other end when `a` and `b` would have made a chow with it too.
+    fn locked_by_chow(&self, tile: u8, a: u8, b: u8) -> Vec<u8> {
+        let mut locked = Vec::new();
+        if !self.rules.allow_same_tile_after_chi {
+            locked.push(tile);
+        }
+        if !self.rules.allow_other_end_after_chi {
+            let other = if tile < a {
+                Some(b + 1)
+            } else if tile > b {
+                a.checked_sub(1)
+            } else {
+                None
+            };
+            locked.extend(other.filter(|t| t / 9 == tile / 9));
+        }
+        locked
     }
 
     /// Seats that still have to answer, nearest to the discard first.
@@ -609,8 +647,11 @@ impl Hand {
                 // The drawn tile is held apart, so before the first discard the hand is still
                 // the deal. The dealer is dealt a tile more and must discard to become ready.
                 let me = &self.players[pid];
-                let from_deal =
-                    me.river.is_empty() && (pid == self.dealer || !me.waits().is_empty());
+                let from_deal = if pid == self.dealer {
+                    self.discards == 0 && me.dealt_ready.unwrap_or(true)
+                } else {
+                    me.river.is_empty() && !me.waits().is_empty()
+                };
                 self.discard(pid, tile, drawn);
                 self.players[pid].ready = Some(Declared {
                     discards: self.discards,
@@ -619,6 +660,10 @@ impl Hand {
                 });
             }
             Action::Angang(tile) => {
+                let me = &self.players[pid];
+                if self.discards == 0 && me.melds.is_empty() {
+                    self.players[pid].dealt_ready = Some(self.one_discard_from_ready(pid));
+                }
                 let me = &mut self.players[pid];
                 me.take(tile, 4);
                 me.melds.push(Meld {
@@ -655,7 +700,8 @@ impl Hand {
             me.hand.extend(kept);
         }
         me.river.push((tile, drawn));
-        me.chi_lock = None;
+        me.locked.clear();
+        me.passed_pongs.clear();
         me.just_ponged = false;
         if self.rules.pass_blocks_wins {
             // Discarding a tile the hand waits for lets that win go too.
@@ -719,6 +765,16 @@ impl Hand {
         for (pid, given_up) in let_go.into_iter().enumerate() {
             self.players[pid].win_blocked |= given_up;
         }
+        if self.rules.pass_blocks_pong {
+            for pid in 0..SEATS {
+                let answered = self.answers[pid].as_ref();
+                if answered.is_some_and(|a| *a != Action::Pong)
+                    && self.reactions(pid).contains(&Action::Pong)
+                {
+                    self.players[pid].passed_pongs.push(last.tile);
+                }
+            }
+        }
         self.answers = Default::default();
         let robbing = std::mem::take(&mut self.robbing);
         let Some((pid, action)) = claim else {
@@ -737,6 +793,11 @@ impl Hand {
             self.players[last.pid].river.pop();
         }
         self.last = None;
+        let locked = match action {
+            Action::Chi([a, b]) => self.locked_by_chow(tile, a, b),
+            Action::Pong if !self.rules.allow_same_tile_after_pong => vec![tile],
+            _ => Vec::new(),
+        };
         let me = &mut self.players[pid];
         let mut meld = |kind, tiles| {
             me.melds.push(Meld {
@@ -766,14 +827,12 @@ impl Hand {
                     meld(Kind::Chi, vec![a, b, tile]);
                     me.take(a, 1);
                     me.take(b, 1);
-                    if !self.rules.allow_same_tile_after_chi {
-                        me.chi_lock = Some(tile);
-                    }
                 } else {
                     meld(Kind::Pong, vec![tile; 3]);
                     me.take(tile, 2);
                     me.just_ponged = true;
                 }
+                me.locked = locked;
                 me.lifts_block = false;
                 self.turn = pid;
                 self.phase = Phase::Turn;

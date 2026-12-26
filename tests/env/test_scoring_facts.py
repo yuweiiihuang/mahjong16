@@ -61,6 +61,41 @@ def test_flowers_replaced_in_the_deal_do_not_make_the_dealers_win_gang_shang(mon
     assert "tian_hu" in awards and "gang_shang" not in awards
 
 
+@pytest.mark.parametrize("hand,replacement,expected", [
+    pytest.param([Tile.D4, Tile.D5], Tile.P, "tian_ting", id="dealt-ready"),
+    pytest.param([Tile.D4, Tile.P], Tile.D5, None, id="ready-only-after-the-replacement"),
+])
+def test_dealers_own_kong_keeps_tian_ting_only_when_dealt_ready(
+    monkeypatch, hand, replacement, expected,
+):
+    dealt = CHOWS[:9] + [Tile.E] * 4 + [Tile.S] * 2 + hand
+    env = _env(monkeypatch, {0: dealt[:16]}, [dealt[16]], [replacement])
+    env.step({"type": "ANGANG", "tile": int(Tile.E)})
+    ready = next(a for a in env.legal_actions(0) if a["type"] == "TING" and a["tile"] == Tile.P)
+    env.step(ready)
+    env.winner, env.win_source, env.win_tile, env.turn_at_win = 0, "RON", int(Tile.D6), 1
+    assert _awards(env) & {"tian_ting", "di_ting"} == ({expected} if expected else set())
+
+
+def test_dealer_declaring_after_a_claimed_first_discard_gets_no_ready_award(monkeypatch):
+    # A claimed discard leaves the river, so an empty river does not mean a first discard.
+    env = _env(monkeypatch, {
+        0: CHOWS + [Tile.B5, Tile.B5, Tile.B7, Tile.P], 2: [Tile.P, Tile.P, Tile.N] + DULL + HONORS[:3],
+    }, [Tile.B8, Tile.W, Tile.S])
+    env.step({"type": "DISCARD", "tile": int(Tile.P), "from": "hand"})
+    while env.phase == "REACTION":
+        seat = env.pending_reactions()[0]
+        pong = next((a for a in env.legal_actions(seat) if a["type"] == "PONG"), None)
+        env.step(pong or {"type": "PASS"})
+    env.step({"type": "DISCARD", "tile": int(Tile.N), "from": "hand"})
+    _pass_all(env)
+    env.step({"type": "DISCARD", "tile": int(Tile.W), "from": "drawn"})
+    _pass_all(env)
+    env.step(next(a for a in env.legal_actions(0) if a["type"] == "TING" and a["tile"] == Tile.S))
+    env.winner, env.win_source, env.win_tile, env.turn_at_win = 0, "RON", int(Tile.B6), 1
+    assert not _awards(env) & {"tian_ting", "di_ting"}
+
+
 @pytest.mark.parametrize("hand,draw,discard,kong_first,win,expected", [
     pytest.param(READY, Tile.D9, Tile.D9, False, Tile.B9, "tian_ting", id="ready-when-dealt"),
     pytest.param(CHOWS + [Tile.B5, Tile.B5, Tile.B7, Tile.D9], Tile.B8, Tile.D9, False, Tile.B9,

@@ -46,7 +46,8 @@ def test_fixed_hands_cover_the_main_play_and_scoring_paths():
         "tsumo", "ron", "rob_kong", "ba_xian", "qi_qiang_yi", "draw",
         "dealer wins", "dealer loses", "include_flowers", "dead_wall_mode", "dead_wall_base",
         "allow_hu", "allow_upstream_gang", "allow_immediate_kakan_after_pong",
-        "allow_same_tile_discard_after_chi", "enable_flower_wins", "enable_wind_flower_scoring",
+        "allow_same_tile_discard_after_chi", "allow_other_end_discard_after_chi",
+        "allow_same_tile_discard_after_pong", "pass_blocks_pong", "enable_flower_wins", "enable_wind_flower_scoring",
         "allow_open_kong_draw_win", "pass_blocks_wins", "win blocked", "tai_cap", "award_tai",
         *(f"award:{key}" for key in mahjong16_engine.AWARDS),
     }

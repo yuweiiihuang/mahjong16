@@ -21,6 +21,9 @@ fn rules(from: &Bound<PyAny>) -> PyResult<Rules> {
         allow_upstream_gang: on("allow_upstream_gang")?,
         allow_kakan_after_pong: on("allow_immediate_kakan_after_pong")?,
         allow_same_tile_after_chi: on("allow_same_tile_discard_after_chi")?,
+        allow_other_end_after_chi: on("allow_other_end_discard_after_chi")?,
+        allow_same_tile_after_pong: on("allow_same_tile_discard_after_pong")?,
+        pass_blocks_pong: on("pass_blocks_pong")?,
         allow_open_kong_win: on("allow_open_kong_draw_win")?,
         pass_blocks_wins: on("pass_blocks_wins")?,
         flower_wins: on("enable_flower_wins")?,
@@ -194,7 +197,9 @@ fn show_player<'py>(py: Python<'py>, player: &Player) -> PyResult<Bound<'py, PyD
         None => None,
     };
     shown.set_item("ting", ready)?;
-    shown.set_item("chi_lock", player.chi_lock)?;
+    shown.set_item("dealt_ready", player.dealt_ready)?;
+    shown.set_item("locked_discards", list(&player.locked))?;
+    shown.set_item("passed_pongs", list(&player.passed_pongs))?;
     shown.set_item("just_ponged", player.just_ponged)?;
     shown.set_item("win_blocked", player.win_blocked)?;
     shown.set_item("lifts_block", player.lifts_block)?;
@@ -239,7 +244,9 @@ fn read_player(from: &Bound<PyDict>) -> PyResult<Player> {
         melds,
         river: river.into_iter().zip(drawn).collect(),
         ready,
-        chi_lock: need(from, "chi_lock")?,
+        dealt_ready: need(from, "dealt_ready")?,
+        locked: tiles(need(from, "locked_discards")?)?,
+        passed_pongs: tiles(need(from, "passed_pongs")?)?,
         just_ponged: need(from, "just_ponged")?,
         win_blocked: need(from, "win_blocked")?,
         lifts_block: need(from, "lifts_block")?,
@@ -485,7 +492,7 @@ impl PyHand {
         seen.set_item("flowers", list(&me.flowers))?;
         seen.set_item("melds", show_melds(py, &me.melds, false)?)?;
         seen.set_item("declared_ting", me.ready.is_some())?;
-        seen.set_item("blocked_discards", list(me.chi_lock.as_slice()))?;
+        seen.set_item("blocked_discards", list(&me.locked))?;
         seen.set_item("win_blocked", me.win_blocked)?;
         seen.set_item("blocks_win", blocks)?;
         let melds = PyList::empty(py);
