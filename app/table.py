@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import List, Optional
 
 from domain import Mahjong16Env, Ruleset
+from domain.table.deal import opener_from_dice, roll_dice
 
 
 WINDS = ["E", "S", "W", "N"]
@@ -26,6 +27,7 @@ class TableState:
     dealer_pass_count: int = 0       # 計算本圈已經『下莊次數』（達 n_players 代表過一圈）
     jang_count: int = 0              # 已完成的「將」數（四圈結束後 +1）
     opener_pid: Optional[int] = None  # 本手開門者（門風東）；None 表示東位開門
+    dice: Optional[List[int]] = None  # 決定開門者的三顆骰子；加入擲骰前保存的牌局為 None
 
 
 class TableManager:
@@ -36,7 +38,7 @@ class TableManager:
       - Start each hand with current quan_feng / dealer / dealer_streak.
       - On hand end: 連莊 → streak+1; 下莊 → rotate dealer to next pid, reset streak, pass_count+1.
       - After pass_count reaches n_players → bump quan_feng; when it wraps back to 'E', re‑randomize seating.
-      - Each hand draws a random wall opener (East for 門風); seating and dealer stay fixed per jang.
+      - Each hand rolls three dice for the wall opener (East for 門風); seating stays fixed per jang.
     """
 
     def __init__(self, rules: Ruleset, seed: Optional[int] = None):
@@ -58,16 +60,16 @@ class TableManager:
             winds_map[pid] = WINDS[i]
         return winds_map
 
-    def _draw_opener(self, n_players: int) -> None:
-        """Pick the next hand's wall opener, who is East for 門風 and 正花.
+    def _roll_opener(self) -> None:
+        """Roll the dice for the next hand's wall opener, who is East for 門風 and 正花.
 
-        Seating and dealer rotation stay fixed for the jang. Drawn when a hand ends (and at
+        Seating and dealer rotation stay fixed for the jang. Rolled when a hand ends (and at
         initialize), so saved table state already holds the next opener and resumed tables
         match uninterrupted ones.
         """
-        order = self.state.seating_order
-        if order:
-            self.state.opener_pid = order[self.rng.randrange(n_players)]
+        self.state.dice = roll_dice(self.rng)
+        self.state.opener_pid = opener_from_dice(
+            self.state.dice, self.state.dealer_pid, self.state.seating_order)
 
     def initialize(self, n_players: int):
         self.state.quan_feng = "E"
@@ -79,7 +81,7 @@ class TableManager:
         self.state.dealer_streak = 0
         self.state.dealer_pass_count = 0
         self.state.jang_count = 0
-        self._draw_opener(n_players)
+        self._roll_opener()
 
     def start_hand(self, env: Mahjong16Env):
         """Preset env for the next hand and reset it."""
@@ -92,6 +94,7 @@ class TableManager:
         env.preset_quan_feng = str(self.state.quan_feng)
         env.preset_dealer_streak = int(self.state.dealer_streak)
         env.preset_opener_pid = self.state.opener_pid
+        env.preset_dice = self.state.dice
         return env.reset()
 
     def finish_hand(self, env: Mahjong16Env):
@@ -122,4 +125,4 @@ class TableManager:
                     self.state.seat_winds = self._winds_from_seating(self.state.seating_order, n_players)
                     # 新東圈起莊為東（座次索引0）
                     self.state.dealer_pid = self.state.seating_order[0]
-        self._draw_opener(n_players)
+        self._roll_opener()

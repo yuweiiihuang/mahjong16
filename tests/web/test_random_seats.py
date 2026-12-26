@@ -11,12 +11,14 @@ SEEDS = range(40)
 
 
 def seats(state):
-    return {key: state[key] for key in ('seat_winds', 'seating_order', 'dealer', 'opener')}
+    return {key: state[key] for key in ('seat_winds', 'seating_order', 'dealer', 'opener', 'dice')}
 
 
 def assert_first_hand(state):
     assert [state['seat_winds'][pid] for pid in state['seating_order']] == WINDS
     assert state['seat_winds'][state['dealer']] == 'E'
+    order, dealer = state['seating_order'], state['dealer']
+    assert state['opener'] == order[(order.index(dealer) + sum(state['dice']) - 1) % 4]
     assert (state['quan_feng'], state['dealer_streak'], state['totals']) == ('E', 0, [1000] * 4)
 
 
@@ -45,7 +47,7 @@ def test_opening_another_table_draws_again():
 
 def assert_seats_hidden(state):
     assert seats(state) == {'seat_winds': [None] * 4, 'seating_order': [0, 1, 2, 3],
-                            'dealer': None, 'opener': None}
+                            'dealer': None, 'opener': None, 'dice': None}
 
 
 def test_practice_draws_seats_on_start_and_plays_back_bots(tmp_path):

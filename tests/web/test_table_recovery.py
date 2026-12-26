@@ -114,6 +114,24 @@ def test_resumed_scoring_uses_the_table_captured_at_each_deal(tmp_path, monkeypa
         store.close()
 
 
+def test_hands_saved_before_the_dice_resume_and_the_next_hand_rolls(tmp_path):
+    store = HandStore(tmp_path / 'hands.sqlite3')
+    try:
+        table = WebTable(7, human_pids={0, 1, 2, 3}, record_store=store)
+        saved = document(store, table)
+        del saved['setup']['dice']
+        del saved['metadata']['recovery']['manager']['dice']
+        restored = WebTable.restore(saved, store)
+        state = restored.snapshot()
+        assert (state['dice'], state['opener']) == (None, table.env.opener_pid)
+        while not restored.env.done:
+            play_step(restored)
+        restored.start_hand()
+        assert len(restored.snapshot()['dice']) == 3
+    finally:
+        store.close()
+
+
 def test_restore_rejects_incompatible_or_corrupt_records(tmp_path):
     store = HandStore(tmp_path / 'hands.sqlite3')
     try:

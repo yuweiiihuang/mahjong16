@@ -121,7 +121,7 @@ class HandRecorder:
             "hand_id": str(uuid4()), "rules": asdict(env.rules),
             "scoring": asdict(self._table), "seed": env.reset_rng_seed,
             "setup": {"wall": list(env.wall), "seat_winds": list(env.seat_winds),
-                      "opener_pid": env.opener_pid,
+                      "opener_pid": env.opener_pid, "dice": env.dice,
                       "dealer_pid": env.dealer_pid, "quan_feng": env.quan_feng,
                       "dealer_streak": env.dealer_streak},
             "steps": [], "status": "incomplete", "settlement": None,
@@ -180,6 +180,7 @@ def replay_deal(rules: Ruleset, setup: dict, table: ScoringTable) -> Mahjong16En
     env = ReplayEnvironment(rules, seed=0)
     for key in ("seat_winds", "opener_pid", "dealer_pid", "quan_feng", "dealer_streak"):
         setattr(env, f"preset_{key}", deepcopy(setup[key]))
+    env.preset_dice = deepcopy(setup.get("dice"))  # Records made before the dice have none.
     env.reset()
     recorder = HandRecorder()
     recorder.records = [{"steps": [], "final_hash": _digest(private_state(env)),
