@@ -24,6 +24,18 @@
    node --test tests/web/*.mjs
    ```
 
+   改到 `engine/` 的 Rust 程式時，推送前另外檢查格式和常見錯誤。第一次要先裝 [rustup](https://rustup.rs)，
+   再安裝這個版本的工具：
+
+   ```bash
+   rustup toolchain install 1.96 --component clippy,rustfmt
+   cd engine
+   cargo +1.96 fmt --check
+   cargo +1.96 clippy --locked -- -D warnings
+   ```
+
+   格式不符時執行 `cargo +1.96 fmt` 就會改好。
+
 4. 送出 PR，照範本說明原本的問題、變更和驗證結果。畫面有變時附上截圖。
 
 程式風格、檔案位置和 commit 格式見 [AGENTS.md](AGENTS.md)，人工撰寫和 AI 協作都適用。

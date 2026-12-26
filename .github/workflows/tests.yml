@@ -18,6 +18,13 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Install locked dependencies
         run: uv sync --locked
+      - name: Rust format and lint
+        working-directory: engine
+        run: |
+          # The same Rust version as the Dockerfile, so a new release cannot fail this check.
+          rustup toolchain install 1.96 --profile minimal --component clippy,rustfmt
+          cargo +1.96 fmt --check
+          cargo +1.96 clippy --locked -- -D warnings
       - name: Python tests
         run: uv run --locked pytest -q
       - name: Changed results need a new rules version
