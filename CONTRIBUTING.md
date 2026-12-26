@@ -24,7 +24,8 @@
    node --test tests/web/*.mjs
    ```
 
-   改到 `engine/` 的 Rust 程式時，推送前另外檢查格式和常見錯誤。第一次要先安裝這個版本的工具：
+   改到 `engine/` 的 Rust 程式時，推送前另外檢查格式和常見錯誤。第一次要先裝 [rustup](https://rustup.rs)，
+   再安裝這個版本的工具：
 
    ```bash
    rustup toolchain install 1.96 --component clippy,rustfmt
