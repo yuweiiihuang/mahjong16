@@ -27,7 +27,6 @@ class TableState:
     dealer_pass_count: int = 0       # 計算本圈已經『下莊次數』（達 n_players 代表過一圈）
     jang_count: int = 0              # 已完成的「將」數（四圈結束後 +1）
     opener_pid: Optional[int] = None  # 本手開門者（門風東）；None 表示東位開門
-    dice: Optional[List[int]] = None  # 決定開門者的三顆骰子；加入擲骰前保存的牌局為 None
 
 
 class TableManager:
@@ -46,6 +45,8 @@ class TableManager:
         self.rules = rules
         self.rng = random.Random(seed)
         self.state = TableState()
+        # The next hand's dice. Each hand's record keeps its own, so saved table state omits them.
+        self.dice: Optional[List[int]] = None
 
     def _random_seating(self, n_players: int) -> List[int]:
         # 產生一個完整打亂的座次順序（依圓桌順時針），索引0位置代表東
@@ -67,9 +68,9 @@ class TableManager:
         initialize), so saved table state already holds the next opener and resumed tables
         match uninterrupted ones.
         """
-        self.state.dice = roll_dice(self.rng)
+        self.dice = roll_dice(self.rng)
         self.state.opener_pid = opener_from_dice(
-            self.state.dice, self.state.dealer_pid, self.state.seating_order)
+            self.dice, self.state.dealer_pid, self.state.seating_order)
 
     def initialize(self, n_players: int):
         self.state.quan_feng = "E"
@@ -94,7 +95,7 @@ class TableManager:
         env.preset_quan_feng = str(self.state.quan_feng)
         env.preset_dealer_streak = int(self.state.dealer_streak)
         env.preset_opener_pid = self.state.opener_pid
-        env.preset_dice = self.state.dice
+        env.preset_dice = self.dice
         return env.reset()
 
     def finish_hand(self, env: Mahjong16Env):

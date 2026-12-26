@@ -120,7 +120,6 @@ def test_hands_saved_before_the_dice_resume_and_the_next_hand_rolls(tmp_path):
         table = WebTable(7, human_pids={0, 1, 2, 3}, record_store=store)
         saved = document(store, table)
         del saved['setup']['dice']
-        del saved['metadata']['recovery']['manager']['dice']
         restored = WebTable.restore(saved, store)
         state = restored.snapshot()
         assert (state['dice'], state['opener']) == (None, table.env.opener_pid)
