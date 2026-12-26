@@ -408,11 +408,15 @@ function renderWinPass(target) {
   agree.onclick = () => { winPass.agreed = true; proceed(); };
   const back = actionButton('返回', {type:'PASS'});
   back.onclick = () => { winPass = null; renderActions(); renderHand(); };
-  // The pressed button becomes 返回 in place, so a double click cannot give the win away.
-  const pressed = [...target.children].find(button => button.choice?.type === action.type
-    && button.choice.tile === action.tile);
-  if (pressed) pressed.replaceWith(agree, back);
-  else target.append(agree, back);
+  // Only these two show. 返回 stays where the pressed button was, so a double click cannot give
+  // the win away: the bar is right-aligned, so buttons to the right keep their space unseen.
+  // 聽 names no tile until it is declared.
+  const buttons = [...target.children];
+  const pressed = buttons.findIndex(button => button.choice?.type === action.type
+    && [undefined, action.tile].includes(button.choice.tile));
+  const after = pressed < 0 ? [] : buttons.slice(pressed + 1);
+  for (const button of after) button.style.visibility = 'hidden';
+  target.replaceChildren(agree, back, ...after);
 }
 function canPickChi(action) {
   const picked = chiSelection.picked;
