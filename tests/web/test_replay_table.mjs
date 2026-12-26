@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {doorWinds} from '../../ui/web/door-wind.mjs';
 import {appContext} from './app-context.mjs';
 
 const source = readFileSync(new URL('../../ui/web/app.js', import.meta.url),'utf8');
@@ -20,7 +21,7 @@ function fixture() {
   const notices=[],requests=[];
   const ctx=appContext({state:live,replay:{id:'saved',frames,index:0,loading:false,playing:false,speed:1,timer:null},
     $:id=>nodes[id],clearTimeout() {},meldCueTimer:null,
-    pace:'natural',winds:['東','南','西','北'],tileName:id=>`牌${id}`,labels:{PONG:'碰',HU:'胡'},
+    pace:'natural',doorWinds,winds:['東','南','西','北'],tileName:id=>`牌${id}`,labels:{PONG:'碰',HU:'胡'},
     render() {ctx.renderReplayControls();},showMeldCue:event=>notices.push(event.type),
     toast:message=>notices.push(message),
     request:async path=>{requests.push(path);return {frames};},
@@ -95,6 +96,21 @@ test('multiplayer polls retain heartbeats and live updates without touching the 
   assert.equal(ctx.state.version,2);
   assert.equal(renders,0);
   assert.ok(ctx.replay);
+});
+
+test('losing and regaining the room connection leaves the replay scene alone',async()=>{
+  let reads=0,renders=0;
+  const ctx=appContext({state:{version:1},replay:{},roomMode:true,pollGeneration:1,busy:false,
+    setTimeout:done=>done(),
+    request:async()=>{if(++reads===1)throw new Error('offline');if(reads===3)ctx.roomMode=false;return {version:reads};},
+    render(){renders++;},
+  });
+  vm.runInContext(source.slice(source.indexOf('async function pollRoom('),
+    source.indexOf('async function roomCommand(')),ctx);
+  await ctx.pollRoom(1);
+  assert.equal(ctx.state.version,2,'the connection came back');
+  assert.equal(ctx.roomOffline,false);
+  assert.equal(renders,0);
 });
 
 test('exit refreshes authoritative live state and ignores a late perspective response',async()=>{
@@ -195,13 +211,19 @@ test('wind buttons map physical winds to the recorded seat, including rotated se
   assert.equal(nodes['replay-view-S'].dataset.viewer,0);
   assert.equal(nodes['replay-view-W'].dataset.viewer,1);
   assert.equal(nodes['replay-view-E']['aria-pressed'],'false');
+  // With a known opener the buttons use the same door winds as the table.
+  Object.assign(frames[0].state,{seating_order:[0,1,2,3],opener:2});
+  ctx.renderReplayControls();
+  assert.equal(nodes['replay-view-E'].dataset.viewer,0);
+  assert.equal(nodes['replay-view-W']['aria-pressed'],'true');
 });
 
 test('replay keeps the hand description accessible while locking game controls',()=>{
   const elements=Object.fromEntries(['.table-toolbar','.table-canvas','#hand','#ting-panel',
     '#room-panel'].map(selector=>[selector,{inert:false}]));
   elements['#hand'].ariaLabel='手牌：一萬、二萬、三萬';
-  const ctx=appContext({document:{body:{classList:{toggle(){}}},
+  let refits=0;
+  const ctx=appContext({tableView:{resize(){refits++;}},document:{body:{classList:{toggle(){}}},
     querySelectorAll:selectors=>selectors.split(',').map(selector=>elements[selector])}});
   vm.runInContext(helpers,ctx);
   ctx.lockReplaySurface(true);
@@ -210,4 +232,5 @@ test('replay keeps the hand description accessible while locking game controls',
   assert.equal(elements['.table-toolbar'].inert,true);
   ctx.lockReplaySurface(false);
   assert.ok(Object.values(elements).every(element=>!element.inert));
+  assert.equal(refits,2,'the phone table makes room for the replay controls and takes it back');
 });

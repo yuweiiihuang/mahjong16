@@ -13,6 +13,9 @@ test('meld cue follows side cards inward, top card rightward, and stays in the s
   assert.deepEqual(meldCuePosition(card, size, bounds, 1), {left:242,top:134});
   assert.deepEqual(meldCuePosition(card, size, bounds, 2), {left:462,top:134});
   const mobile = {left:40, top:6, right:352, bottom:224};
+  const centred = card.left + (card.width - size.width) / 2, below = card.top + card.height + 12;
+  for (const seat of [1,3]) assert.deepEqual(meldCuePosition(card, size, {left:0,top:0,right:2000,bottom:2000}, seat, true),
+    {left:centred, top:below}, 'phones keep the next name clear');
   assert.deepEqual(meldCuePosition({left:330,top:205,width:80,height:30},
     {width:72,height:56},mobile,3), {left:280,top:168});
   assert.deepEqual(meldCuePosition({left:0,top:0,width:80,height:30},
@@ -49,6 +52,10 @@ test('accepted meld cue replaces the previous notice, names the player and expir
   assert.equal(cue.textContent,'碰');
   assert.equal(cue['aria-label'],'左家 碰');
   assert.equal(cue.style.left,'162px');
+  ctx.tableView.phone = {};
+  ctx.showMeldCue({pid:3,type:'PONG'});
+  assert.deepEqual([cue.style.left,cue.style.top],['52px','172px'],'below the name on a phone');
+  ctx.tableView.phone = null;
   ctx.showMeldCue({pid:1,type:'CHI'});
   assert.equal(cue.textContent,'吃');
   assert.equal(cue.style.left,'542px');

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../../ui/web/vendor/three.module.js';
-import { MahjongTableView } from '../../ui/web/table3d.js';
+import { MahjongTableView, dieFaces } from '../../ui/web/table3d.js';
+import { PHONE, placePhoneHand, placePhoneRiver, placePhoneSeat } from '../../ui/web/phone-table.mjs?v=wide-40';
 
 test('safe-area CSS includes wide landscape touch phones without matching wide desktops', () => {
   const css=readFileSync(new URL('../../ui/web/style.css',import.meta.url),'utf8');
@@ -58,60 +59,240 @@ test('table zoom uniformly enlarges projection and hit targets without accumulat
   }
 });
 
-test('mobile framing raises the far hand to the top while keeping local controls safe', t => {
+function phoneView(t) {
   const originalStyle=globalThis.getComputedStyle;
   globalThis.getComputedStyle=container=>({getPropertyValue:name=>
-    name==='--table-mobile'?'1':String(container.insets[name]||0)});
+    name==='--table-mobile'?(container.desktop?'':'1'):String(container.insets[name]||0)});
   t.after(()=>{globalThis.getComputedStyle=originalStyle;});
   const view=Object.create(MahjongTableView.prototype);
   Object.assign(view,{camera:new THREE.PerspectiveCamera(30,1,.1,180),
-    container:{style:{setProperty() {}}},renderer:{setSize() {}},draw() {},
-    scene:new THREE.Scene(),handObjects:[]});
-  for(const [width,height,left,right,bottom] of [
-    [874,340,62,62,21],[874,378,62,62,21],[874,402,62,62,21],
-    [956,440,62,62,21],[956,378,62,62,21],
-    [874,402,62,0,21],
-    [667,320,0,0,0],[874,402,62,62,21],
-  ]){
+    container:{style:{setProperty() {}},insets:{}},renderer:{setSize() {}},draw() {},
+    scene:new THREE.Scene(),tiles:new THREE.Group(),handObjects:[],seatPositions:[0,1,2,3],
+    compass:new THREE.Group(),
+    makeTile(id,standing,action=null,selected=false) {
+      const tile=new THREE.Group();
+      tile.position.y=standing?.705:.42;
+      tile.userData={id,action,selected};
+      if (action) this.handObjects.push(tile);
+      return tile;
+    },markLatest() {}});
+  return {view,resize(width,height,left=0,right=0,bottom=0) {
     Object.assign(view.container,{clientWidth:width,clientHeight:height,
       insets:{'--safe-left':left,'--safe-right':right,'--safe-bottom':bottom}});
     view.resize();
-    const frame=view.safeFrame;
-    assert.deepEqual(frame,{left,right:width-right,top:8,
-      bottom:height-bottom-10});
-    // Independent physical bounds: full hands plus reserved meld and drawn slots.
-    const points=[];
-    for(const [sx,sz,angle,own] of [[0,9.1,0,true],[11.2,0,Math.PI/2,false],
-      [0,-9.1,Math.PI,false],[-11.2,0,-Math.PI/2,false]]){
-      for(const x of [-9.6,9.98])for(const y of [0,1.4]){
-        for(const z of [own?1.1:-.7,own?2:.2]){
-          points.push([sx+x*Math.cos(angle)+z*Math.sin(angle),y,
-            sz-x*Math.sin(angle)+z*Math.cos(angle)]);
-        }
+  }};
+}
+const PHONES=[[874,338,62,62,20],[874,292,62,62,20],[874,402,62,62,20],[956,440,62,62,20],
+  [667,311,0,0,0],[640,280,0,0,0]];
+
+test('phone framing fills the width with the hand and keeps full rivers and melds clear of it', t => {
+  const {view,resize}=phoneView(t);
+  for (const size of PHONES) {
+    resize(...size);
+    const [width,height,left]=size,{frame}=view.phone;
+    assert.ok(frame.tile*17/(width-2*left)>.94,'seventeen slots span the usable width');
+    assert.ok(frame.base<=height-7);
+    // Physical bounds: opposite wall, side melds, and two full rows of own discards.
+    const far=view.project([0,.78,PHONE.far.z]);
+    const own=view.project([0,0,PHONE.river.near+PHONE.river.row+.7]);
+    assert.ok(far.y>=0,'the opposite tiles stay below the top edge');
+    assert.ok(own.y<=frame.handTop,'the second discard row stays above the hand');
+    const {x:row,near}=PHONE.side;
+    for (const x of [-row-.5,row+.5]) {
+      const side=view.project([x,0,near]);
+      // The camera cutout covers about 50 px of its 62 px inset.
+      assert.ok(side.x>=left*.8&&side.x<=width-left*.8);
+      assert.ok(side.y<=frame.handTop,'side melds end above the hand');
+    }
+    view.container.insets['--table-replaying']='1';
+    view.resize();
+    assert.ok(view.project([0,0,PHONE.river.near+PHONE.river.row+.7]).y
+      <=frame.handTop-40*frame.scale,'replay controls leave the second discard row visible');
+    delete view.container.insets['--table-replaying'];
+  }
+});
+
+test('phone flowers and the centre stay clear of every other tile', t => {
+  const {view,resize}=phoneView(t);
+  view.makeTile=(id,standing)=>{
+    const tile=new THREE.Group();
+    tile.add(new THREE.Mesh(new THREE.BoxGeometry(...(standing?[1,1.4,.42]:[1,.42,1.4]))));
+    tile.position.y=standing?.705:.235; tile.userData={id};
+    return tile;
+  };
+  view.addMeld=(pid,meld,group,x,z)=>meld.tiles.forEach((id,i)=>{
+    const tile=view.makeTile(id,false); tile.position.x=x+i*1.045; tile.position.z=z; group.add(tile);});
+  const centre=new THREE.Box3(new THREE.Vector3(-2.2,0,-1.7),new THREE.Vector3(3.7,.3,1.7));
+  centre.min.multiplyScalar(PHONE.center); centre.max.multiplyScalar(PHONE.center);
+  for (const size of PHONES) for (const rivers of [8,11,16,18,20,24]) for (const melds of [0,2,4,5]) {
+    for (const flowers of [1,4,8]) {
+      resize(...size); view.tiles.clear();
+      const state={rivers:Array.from({length:4},()=>Array.from({length:rivers},(_,i)=>i)),
+        players:Array.from({length:4},()=>({count:16-3*melds,has_drawn:false,
+          melds:Array.from({length:melds},()=>({type:'PONG',tiles:[1,1,1]})),
+          flowers:Array.from({length:flowers},(_,i)=>34+i)}))};
+      for (let pid=0;pid<4;pid++) { placePhoneSeat(view,pid,state); placePhoneRiver(view,pid,state.rivers[pid],null); }
+      view.tiles.updateMatrixWorld(true);
+      const boxes=[];
+      view.tiles.traverse(node=>{ if (node.userData.id!==undefined) boxes.push({id:node.userData.id,
+        box:new THREE.Box3().setFromObject(node).expandByScalar(-.005)}); });
+      const label=`${size}, ${rivers} discards, ${melds} melds, ${flowers} flowers`;
+      for (const {box} of boxes) assert.ok(!box.intersectsBox(centre),`centre: ${label}`);
+      for (const flower of boxes.filter(({id})=>id>=34)) for (const other of boxes) {
+        if (other!==flower) assert.ok(!flower.box.intersectsBox(other.box),
+          `flower ${flower.id} at ${flower.box.min.x.toFixed(2)},${flower.box.min.z.toFixed(2)} hits ${other.id} at ${other.box.min.x.toFixed(2)},${other.box.min.z.toFixed(2)}: ${label}`);
       }
     }
-    const projected=points.map(p=>view.project(p));
-    for(const [index,p] of projected.entries()){
-      assert.ok(p.x>=0&&p.x<=width,
-        'the enlarged outer opponent slots must remain on screen');
-      if(index<8)assert.ok(p.x>=frame.left-1e-6&&p.x<=frame.right+1e-6,
-        'local meld, hand and drawn slots must stay within the side safe insets');
-      assert.ok(p.y>=frame.top-1e-6&&p.y<=frame.bottom+1e-6,
-        'all tiles stay visible above the Home gesture strip');
-    }
-    const farTop=Math.min(...[-7.84,7.84].map(x=>view.project([x,1.405,-9.32]).y));
-    assert.ok(farTop>=frame.top-1e-6&&farTop<=frame.top+14,
-      'the far tile edge, rather than a separate identity row, anchors the top');
-    view.camera.clearViewOffset();
-    const unscaled=points.map(p=>view.project(p));
-    for(let i=1;i<points.length;i++)for(const axis of ['x','y']){
-      assert.ok(Math.abs(projected[i][axis]-projected[0][axis]-
-        view.zoom*(unscaled[i][axis]-unscaled[0][axis]))<1e-6,
-        'every seat and axis must use one uniform scale');
-    }
-    view.resize();
-    assert.deepEqual(points.map(p=>view.project(p)),projected);
   }
+});
+
+test('phone hand slots stay put for a drawn tile, stay on screen with four kongs, and rise when picked', t => {
+  const {view,resize}=phoneView(t);
+  const kong=type=>({type,tiles:[4,4,4,4],from_pid:1});
+  const state=(melds,hand,drawn)=>({hand,drawn,blocked_discards:[],
+    players:[{melds}],legal_actions:[...hand.map(tile=>({type:'DISCARD',tile,from:'hand'})),
+      ...(drawn===null?[]:[{type:'DISCARD',tile:drawn,from:'drawn'}])]});
+  const place=(value,selected=null)=>{
+    view.phone.handLayer.clear();view.phone.ownMelds.clear();view.handObjects=[];
+    placePhoneHand(view,value,selected,[0,1,2,3]);
+    return view.hitBoxes();
+  };
+  for (const size of PHONES) {
+    resize(...size);
+    const {frame}=view.phone;
+    const full=Array.from({length:16},(_,i)=>i);
+    const waiting=place(state([],full,null)),drawn=place(state([],full,20));
+    assert.equal(drawn.length,17);
+    assert.deepEqual(drawn.slice(0,16).map(box=>box.left),waiting.map(box=>box.left));
+    for (const boxes of [drawn,place(state(['ANGANG','GANG','KAKAN','ANGANG'].map(kong),[1,2,3,9],8))]) {
+      for (const [index,box] of boxes.entries()) {
+        assert.ok(box.left>=0&&box.left+box.width<=size[0]&&box.top+box.height===size[1]);
+        if (index) assert.ok(box.left>=boxes[index-1].left+boxes[index-1].width-1e-6,
+          'neighbouring tap areas never overlap');
+      }
+    }
+    // Own melds lie flat inside their slots, between the frame edge and the hand, on the screen.
+    view.phone.meldScene.updateMatrixWorld(true);
+    const [firstHandTile]=view.hitBoxes();
+    let end=frame.left;
+    for (const meld of view.phone.ownMelds.children) {
+      assert.equal(meld.children.length,4);
+      assert.ok(meld.children[3].position.y>meld.children[0].position.y+.4,'the fourth tile lies on top');
+      const centres=meld.children.map(tile=>tile.getWorldPosition(new THREE.Vector3()));
+      const half=meld.scale.x/2;
+      assert.ok(centres[0].x-half>=end-.01,'melds do not overlap');
+      end=centres[2].x+half;
+      for (const {y} of centres) assert.ok(y-half*1.4>0&&y+half*1.4<size[1]-frame.handTop+half,'on screen');
+    }
+    assert.equal(view.phone.ownMelds.children.length,4);
+    assert.ok(end<firstHandTile.left,'the hand starts after the last meld');
+    const picked=place(state([],full,20),{tile:5,from:'hand',index:5});
+    assert.ok(picked[5].top<drawn[5].top);
+    assert.equal(picked[6].top,drawn[6].top);
+  }
+});
+
+test('every phone frame draws the table, the hand and the own melds', t => {
+  const {view,resize}=phoneView(t);
+  resize(...PHONES[0]);
+  const drawn=[];
+  view.renderer={autoClear:true,clearDepth() {},render:scene=>drawn.push(scene)};
+  view.render();
+  assert.deepEqual(drawn.map(scene=>scene.uuid),
+    [view.scene,view.phone.scene,view.phone.meldScene].map(scene=>scene.uuid));
+});
+
+test('phone rivers shrink extra rows into their reserved depth without hiding a discard', t => {
+  const {view,resize}=phoneView(t);
+  const depth=(pid,count)=>{
+    view.tiles.clear();
+    view.addRiver(pid,Array(count).fill(1),{pid,tile:1});
+    const tiles=view.tiles.children[0].children;
+    assert.equal(tiles.length,count);
+    assert.equal(new Set(tiles.map(tile=>`${tile.position.x}:${tile.position.z}`)).size,count);
+    const last=tiles.at(-1);
+    return last.position.z+.7*last.scale.z;
+  };
+  for (const size of [PHONES[0],PHONES[1]]) {
+    resize(...size);
+    const side=3*PHONE.side.columns;
+    for (const [pid,limit] of [[0,20],[1,side],[2,20],[3,side]]) for (const count of [limit+1,30]) assert.ok(depth(pid,count)<=depth(pid,limit)+1e-6);
+  }
+});
+
+test('standing backs stay on screen and clear of the melds beside them', t => {
+  const {view,resize}=phoneView(t);
+  view.makeTile=(id,standing)=>{
+    const tile=new THREE.Group();
+    tile.add(new THREE.Mesh(new THREE.BoxGeometry(...(standing?[1,1.4,.42]:[1,.42,1.4]))));
+    tile.position.y=standing?.705:.235; tile.userData={id,standing};
+    return tile;
+  };
+  view.addMeld=(pid,meld,group,x,z)=>meld.tiles.forEach((id,i)=>{
+    const tile=view.makeTile(id,false); tile.position.x=x+i*1.045; tile.position.z=z; group.add(tile);});
+  for (const size of PHONES) for (let melds=0;melds<=4;melds++) {
+    resize(...size);
+    const [width,height,left]=size;
+    const player={count:17-3*melds,has_drawn:true,flowers:[],
+      melds:Array(melds).fill({type:'PONG',tiles:[1,1,1]})};
+    for (const pid of [1,2,3]) {
+      view.tiles.clear();
+      placePhoneSeat(view,pid,{rivers:[[],[],[],[]],players:Array(4).fill(player)});
+      view.tiles.updateMatrixWorld(true);
+      const backs=[],open=[];
+      view.tiles.traverse(node=>{ if (node.userData.id!==undefined)
+        (node.userData.standing?backs:open).push(new THREE.Box3().setFromObject(node)); });
+      assert.equal(backs.length,player.count);
+      const label=`${size}, seat ${pid}, ${melds} melds`;
+      for (const {min,max} of backs) {
+        for (const x of [min.x,max.x]) for (const y of [min.y,max.y]) for (const z of [min.z,max.z]) {
+          const at=view.project([x,y,z]);
+          assert.ok(at.x>=left*.8&&at.x<=width-left*.8&&at.y>=0&&at.y<=height,`on screen: ${label}`);
+        }
+        for (const other of open) assert.ok(!new THREE.Box3(min,max).expandByScalar(-.01)
+          .intersectsBox(other),`melds: ${label}`);
+      }
+      // Side backs lean over the melds on screen, so the felt between them needs a visible strip.
+      if (pid!==2) for (const back of backs) for (const other of open) {
+        assert.ok(Math.max(back.min.x-other.max.x,other.min.x-back.max.x)>.3,`gap: ${label}`);
+      }
+    }
+  }
+});
+
+test('side rows keep every meld inside their length and below the boxes at the top', t => {
+  const {view,resize}=phoneView(t);
+  const melds=Array(4).fill({type:'PONG',tiles:[4,4,4],from_pid:0});
+  const state={rivers:[[],[],[],[]],players:[1,2,3,4].map(()=>({melds,flowers:[],count:5}))};
+  for (const size of PHONES) {
+    resize(...size);
+    for (const pid of [1,3]) {
+      view.tiles.clear();
+      placePhoneSeat(view,pid,state);
+      view.tiles.updateMatrixWorld(true);
+      const spots=[];
+      view.tiles.traverse(tile=>{
+        if (tile.userData.id==null) return;
+        const at=tile.getWorldPosition(new THREE.Vector3());
+        spots.push(`${at.x.toFixed(2)}:${at.z.toFixed(2)}`);
+        assert.ok(at.z<=PHONE.side.near&&at.z>=view.phone.rowFar);
+        assert.ok(Math.abs(at.x)<=PHONE.side.x+.01);
+        assert.ok(view.project(at).y>40*view.phone.frame.scale);
+      });
+      assert.equal(new Set(spots).size,12);
+    }
+  }
+});
+
+test('leaving the phone layout restores the full-size table centre', t => {
+  const {view,resize}=phoneView(t);
+  resize(...PHONES[0]);
+  assert.notEqual(view.compass.scale.x,1);
+  view.container.desktop=true;
+  resize(1440,900);
+  assert.equal(view.phone,null);
+  assert.equal(view.compass.scale.x,1);
+  assert.equal(view.safeFrame,null);
 });
 
 test('ting mode raises every eligible copy and drawn tile above ordinary selection', () => {
@@ -580,123 +761,210 @@ test('kongs use three base tiles and one centered top tile with correct visibili
   }
 });
 
-test('table indicator separates the opener sector from turn lamps after seat changes', () => {
-  const text = [], arcs = [], fills = [];
-  const ctx = {
-    clearRect() { text.length = 0; arcs.length = 0; fills.length = 0; },
-    moveTo() {}, fillRect() {}, beginPath() {}, fill() { fills.push(this.fillStyle); }, stroke() {},
-    arc(...args) { arcs.push(args); }, closePath() {},
-    fillText(value, x, y) { text.push({value,x,y,color:this.fillStyle}); },
+function compassView(t) {
+  const prints = [];
+  const context = () => {
+    const ctx = {prints:[], blocks:[], at:null, scale() {}, save() {}, restore() {}, beginPath() {},
+      arc() {}, rotate() {},
+      translate(x, y) { this.spot = [x, y]; this.at = Math.abs(x) > Math.abs(y) ? [Math.sign(x),0] : [0,Math.sign(y)]; },
+      fill() { this.blocks.push({color:this.fillStyle, at:this.box}); },
+      roundRect(x, y, w, h) {
+        const [cx, cy] = [x+w/2, y+h/2];
+        this.box = Math.abs(cx) > Math.abs(cy) ? [Math.sign(cx),0] : [0,Math.sign(cy)];
+      },
+      measureText:() => ({actualBoundingBoxAscent:1, actualBoundingBoxDescent:0}),
+      clearRect() { this.prints.length = this.blocks.length = 0; },
+      fillText(value) { this.prints.push({value, color:this.fillStyle, at:this.at, spot:this.spot}); }};
+    prints.push(ctx);
+    return ctx;
   };
+  const original = globalThis.document;
+  globalThis.document = {createElement:() => ({getContext:context})};
+  t.after(() => { globalThis.document = original; });
   const view = Object.create(MahjongTableView.prototype);
-  Object.assign(view, {indicatorContext:ctx, indicatorTexture:{}});
-  const state = {
-    seating_order:[2,3,0,1], seat_winds:['W','N','E','S'],
-    remaining:28, actor:0, done:false, quan_feng:'E', opener:2,
-  };
+  Object.assign(view, {renderer:{capabilities:{getMaxAnisotropy:() => 1}}, handObjects:[],
+    ivory:new THREE.MeshBasicMaterial(), jade:new THREE.MeshBasicMaterial(), faceMaterials:new Map(),
+    bodyGeometry:new THREE.BoxGeometry(1,1.4,.34), backGeometry:new THREE.BoxGeometry(1,1.4,.12)});
+  view.compass = view.makeCompass();
+  return {view, face:prints[0], count:prints[1]};
+}
+
+test('compass prints every door wind and whose turn it is', t => {
+  const {view, face, count} = compassView(t);
+  const state = {seating_order:[2,3,0,1], seat_winds:['W','N','E','S'], dealer:3,
+    remaining:28, actor:0, done:false, quan_feng:'E', opener:2};
+  const values = () => face.prints.map(print => print.value);
+  const lit = () => face.prints.filter(print => print.color === '#102d29').map(print => print.value);
+  const sides = [[0,1],[1,0],[0,-1],[-1,0]]; // below, right, above, left: the seats around the table
   for (let actor = 0; actor < 4; actor++) {
     state.actor = actor;
     view.updateIndicator(state);
-    assert.equal(arcs.length, 18, 'turn lamps and four inner round-wind sectors');
-    assert.deepEqual(fills.slice(-4), ['#eae6d5','#eae6d5','#78ab7d','#eae6d5'],
-      'the opener sits at the top after this seating change, independently of actor');
-    assert.deepEqual(arcs.slice(1,9).map(a => a[2]), [238,132,238,132,238,132,238,132]);
-    assert.deepEqual(arcs.slice(-8).map(a => a[2]), [118,82,118,82,118,82,118,82],
-      'round wind is a ring that leaves the number plate clear');
-    assert.ok(text.some(t => t.value === '28'));
-    const lamps = text.filter(t => ['東','南','西','北'].includes(t.value));
-    const lit = lamps.filter(t => t.color === '#102d29');
-    assert.equal(lit.length, 1);
-    assert.equal(lit[0].value, ['西','北','東','南'][actor]);
-    assert.equal(fills.slice(1,5).filter(color => color.endsWith('26')).length, 3,
-      'only the actor\'s turn lamp is fully coloured');
-    assert.deepEqual(lamps.map(t => t.value), ['西','北','東','南']);
-    assert.ok(!text.some(t => t.value === '開'));
+    assert.deepEqual(values(), ['西','北','東','南']);
+    assert.deepEqual(lit(), [['西','北','東','南'][actor]]);
+    assert.deepEqual(face.blocks.filter(block => block.color === '#efbd62').map(block => block.at), [sides[actor]]);
+    assert.deepEqual(face.prints.slice(0,4).map(print => print.at), sides);
+    assert.deepEqual(count.prints.map(print => print.value), ['28']);
   }
-  for (const opener of [0,1,2,3]) {
-    state.opener = opener;
-    view.updateIndicator(state);
-    assert.equal(fills.slice(-4).indexOf('#78ab7d'), opener);
-    assert.equal(fills.filter(color => color === '#78ab7d').length, 1);
-    assert.ok(!text.some(t => t.value === '開'));
+  state.opener = 0;
+  view.updateIndicator(state);
+  assert.deepEqual(values(), ['東','南','西','北'], 'door winds follow the opener');
+  for (const change of [{done:true}, {phase:'REACTION'}, {actor:null}]) {
+    view.updateIndicator({...state, ...change});
+    assert.deepEqual(lit(), [], 'no side is lit while nobody is to act');
   }
-  state.opener = 2; state.quan_feng = 'S';
-  view.updateIndicator(state);
-  assert.equal(fills.slice(-4).indexOf('#78ab7d'), 2, 'round wind must not move the green sector');
-  state.done = true;
-  view.updateIndicator(state);
-  assert.ok(!text.some(t => t.color === '#102d29'));
-  state.done = false;
-  state.phase = 'REACTION';
-  view.updateIndicator(state);
-  assert.ok(!text.some(t => t.color === '#102d29'), 'reaction actor never lights a wind');
-  view.updateIndicator(null);
-  assert.ok(text.some(t => t.value === '—'));
-  state.done = false; state.phase = undefined; state.opener = 2;
-  state.waiting = true;
-  view.updateIndicator(state);
-  assert.ok(!fills.includes('#78ab7d'));
-  assert.ok(!text.some(t => t.value === '開'));
-  view.updateIndicator({...state, seat_winds:[null,null,null,null], seating_order:[0,1,2,3], opener:null});
-  assert.ok(!text.some(t => ['東','南','西','北'].includes(t.value)), 'no winds before seats are drawn');
-  delete state.waiting; delete state.opener;
-  view.updateIndicator(state);
-  assert.ok(!fills.includes('#78ab7d'));
-  assert.ok(!text.some(t => t.value === '開'));
-  view.updateIndicator(null);
+  assert.equal(view.wallMark.visible, true);
+  for (const before of [null, {...state, waiting:true, actor:null, seat_winds:[null,null,null,null], opener:null}]) {
+    view.updateIndicator(before);
+    assert.deepEqual(values(), [], 'nothing to name before seats are drawn');
+    assert.equal(view.wallMark.visible, false);
+  }
 });
 
+const SEATED = {seating_order:[0,1,2,3], dealer:0, opener:0, remaining:43, actor:0, quan_feng:'E'};
+const shown = group => group.children.filter(die => die.visible);
 
-function roundWindDie() {
-  const view = Object.create(MahjongTableView.prototype);
-  const faceMaterials = new Map([27, 28, 29, 30].map(id =>
-    [id, new THREE.MeshBasicMaterial({map: new THREE.Texture({tile: id})})]));
-  Object.assign(view, {
-    ivory: new THREE.MeshBasicMaterial(), jade: new THREE.MeshPhysicalMaterial(), faceMaterials,
-  });
-  const cup = view.makeRoundWindDie();
-  cup.updateMatrixWorld(true);
-  return {view, cup, faceMaterials};
-}
-
-test('round-wind die shows the round wind tile face and hides without one', () => {
-  const {view, cup, faceMaterials} = roundWindDie();
-  for (const part of cup.children.slice(0, 2)) {
-    assert.notEqual(part.material, view.jade);
-    assert.equal(part.material.roughness, .6);
-    assert.equal(part.material.clearcoat, .06);
+test('the dealer dice count the hands dealt in a row, inside the dealer side', t => {
+  const {view} = compassView(t);
+  const inside = [box => box.min.z > .7, box => box.min.x > 1.2, box => box.max.z < -.7, box => box.max.x < -1.2];
+  for (let dealer = 0; dealer < 4; dealer++) {
+    for (const [streak, pips] of [[0,[1]], [1,[2]], [5,[6]], [6,[6,1]], [7,[6,2]], [12,[6,6,1]], [0,[1]]]) {
+      view.updateIndicator({...SEATED, dealer, dealer_streak:streak});
+      const dice = shown(view.dealerDice);
+      assert.deepEqual(dice.map(die => die.userData.values.top), pips);
+      view.compass.updateMatrixWorld(true);
+      const boxes = dice.map(die => new THREE.Box3().setFromObject(die));
+      boxes.forEach((box, i) => {
+        assert.ok(inside[dealer](box), `dealer ${dealer}, streak ${streak}: die ${i} leaves its side`);
+        assert.ok(Math.max(Math.abs(box.min.x),Math.abs(box.max.x)) < 2.15
+          && Math.max(Math.abs(box.min.z),Math.abs(box.max.z)) < 1.65, 'dice stay on the plate');
+        // One stack: every die rests on the one below, or on the plate.
+        assert.ok(Math.abs(box.min.y-(i ? boxes[i-1].max.y : .3)) < .005, 'dice neither sink in nor float');
+        const [turn, below] = [dice[i], dice[i-1]].map(die => die?.rotation.y);
+        assert.ok(Math.abs(turn) < Math.PI/4 && turn !== below, 'every die is turned its own way');
+      });
+    }
   }
-  assert.notEqual(view.jade.roughness, .6);
-  assert.notEqual(view.jade.clearcoat, .06);
-  ['E','S','W','N'].forEach((wind, i) => {
-    view.updateRoundWindDie({quan_feng: wind});
-    assert.equal(view.roundWindFace.visible, true);
-    assert.equal(view.roundWindFace.material.map.image.tile, 27 + i);
-  });
-  view.updateRoundWindDie({quan_feng: 'E'});
-  const material = view.roundWindFace.material;
-  view.updateRoundWindDie({quan_feng: 'E'});
-  assert.equal(view.roundWindFace.material, material, 'cached per source material');
-  assert.ok(Math.abs(material.map.repeat.y - 384 / 538) < 1e-9);
-  assert.equal(faceMaterials.get(27).map.repeat.y, 1);
-  for (const state of [null, {quan_feng: undefined}]) {
-    view.updateRoundWindDie(state);
-    assert.equal(view.roundWindFace.visible, false);
-  }
-  view.faceMaterials = new Map();
-  view.updateRoundWindDie({quan_feng: 'E'});
-  assert.equal(view.roundWindFace.visible, false);
+  view.updateIndicator({...SEATED, waiting:true, dealer:null});
+  assert.equal(shown(view.dealerDice).length, 0);
+  assert.equal(view.roundDie.visible, false);
 });
 
-test('round-wind die clears the compass and every full or overflowing river', () => {
-  const {cup} = roundWindDie();
-  const box = new THREE.Box3().setFromObject(cup);
-  assert.ok(box.min.x > 2.08 && box.min.y > -.1 && box.max.z <= 2.08 + 1e-6);
-  for (const riverCount of [18, 24, 30, 64]) {
-    for (const meldCount of [0, 5]) {
-      for (const tile of layout(meldCount, 3, -1, riverCount, true)) {
-        assert.ok(!tile.box.intersectsBox(box),
-          `${riverCount} discards, ${meldCount} melds: seat ${tile.pid} tile hits the die cup`);
+test('the four winds sit on the centre lines of the plate, whoever deals', t => {
+  const {view, face} = compassView(t);
+  for (let dealer = 0; dealer < 4; dealer++) {
+    view.updateIndicator({...SEATED, dealer, dealer_streak:7});
+    const [below, right, above, left] = face.prints.map(print => print.spot);
+    assert.deepEqual([below[0],above[0],right[1],left[1]], [0,0,0,0]);
+    assert.equal(below[1], -above[1]);
+    assert.equal(right[0], -left[0]);
+  }
+});
+
+test('the middle shows the three rolled dice only when the state has them', t => {
+  const {view} = compassView(t);
+  view.updateIndicator({...SEATED, dice:[3,5,2]});
+  assert.deepEqual(shown(view.rolledDice).map(die => die.userData.values.top), [3,5,2]);
+  for (const dice of [undefined, null, [], [3,5], [3,5,7]]) {
+    view.updateIndicator({...SEATED, dice});
+    assert.equal(shown(view.rolledDice).length, 0);
+  }
+});
+
+test('the round-wind die shows the round on top and the other winds on the sides that show', t => {
+  const {view} = compassView(t);
+  const winds = ['E','S','W','N'], ids = {E:27, S:28, W:29, N:30};
+  view.dieWind = wind => ({wind, tile:ids[wind]});
+  winds.forEach((quan_feng, i) => {
+    view.updateIndicator({...SEATED, quan_feng});
+    const {top, front, right, left, back} = view.roundDie.userData.faces;
+    assert.deepEqual([top,front,right,left].map(mesh => mesh.material.wind),
+      [0,1,2,3].map(step => winds[(i+step)%4]));
+    assert.ok(top.visible && front.visible && !back.visible);
+  });
+});
+
+test('the compass still draws where the canvas has no rounded rectangles', t => {
+  const {view, face} = compassView(t);
+  let squares = 0;
+  Object.assign(face, {roundRect:undefined, rect() { squares++; }});
+  view.updateIndicator(SEATED);
+  assert.ok(squares >= 5);
+});
+
+test('every die is marked like a real one on the sides that show', () => {
+  const normals = {top:[0,1,0], front:[0,0,1], right:[1,0,0], back:[0,0,-1], left:[-1,0,0]};
+  for (let top = 1; top <= 6; top++) {
+    const faces = dieFaces(top), at = {[7-top]:[0,-1,0]};
+    for (const [side, value] of Object.entries(faces)) at[value] = normals[side];
+    assert.equal(faces.top, top);
+    assert.deepEqual(Object.keys(at), ['1','2','3','4','5','6'], `${top}: no number twice`);
+    assert.equal(faces.front+faces.back, 7);
+    assert.equal(faces.left+faces.right, 7);
+    const turn = new THREE.Vector3(...at[1]).cross(new THREE.Vector3(...at[2])).dot(new THREE.Vector3(...at[3]));
+    assert.equal(turn, -1, `${top}: 1, 2 and 3 run clockwise around their corner`);
+  }
+});
+
+test('the wall tiles lie on the opener side of the count and open to its left', t => {
+  const {view} = compassView(t);
+  const toward = [[0,1],[1,0],[0,-1],[-1,0]], left = [[-1,0],[0,1],[1,0],[0,-1]];
+  const number = view.wallMark.children[1].position.clone();
+  for (let opener = 0; opener < 4; opener++) {
+    view.updateIndicator({...SEATED, opener});
+    view.compass.updateMatrixWorld(true);
+    const at = view.wallTiles.position, along = ([x, z], v) => x*v.x+z*v.z;
+    assert.ok(along(toward[opener],at.clone().sub(number)) > .7);
+    assert.deepEqual(view.wallMark.children[1].position, number, 'the number never moves');
+    const [low, , single] = view.wallTiles.children.map(tile => tile.getWorldPosition(new THREE.Vector3()));
+    assert.ok(along(left[opener],single.clone().sub(low)) > .35);
+  }
+  view.updateIndicator({...SEATED, opener:null});
+  assert.equal(view.wallTiles.visible, false, 'an unknown opener leaves only the count');
+  assert.equal(view.wallMark.visible, true);
+});
+
+test('nothing standing on the table hides the wall count', t => {
+  const {view} = compassView(t);
+  for (let opener = 0; opener < 4; opener++) {
+    view.updateIndicator({...SEATED, opener});
+    view.compass.updateMatrixWorld(true);
+    const number = view.wallMark.children[1].position; // digits: about .8 wide and .6 deep
+    for (const slope of [42/24, 1/Math.tan(PHONE.elevation)]) { // desktop and phone cameras
+      for (const tile of view.wallTiles.children) {
+        const box = new THREE.Box3().setFromObject(tile);
+        const hides = box.min.x < number.x+.4 && box.max.x > number.x-.4
+          && box.min.z-box.max.y*slope < number.z+.3 && box.max.z > number.z-.3;
+        assert.ok(!hides, `opener ${opener}: a wall tile stands in front of the count`);
+      }
+    }
+  }
+});
+
+test('the own river does not hide the wall tiles on a phone', t => {
+  const {view} = compassView(t);
+  view.updateIndicator({...SEATED, opener:0});
+  view.scaleCenter(PHONE.center);
+  view.compass.updateMatrixWorld(true);
+  const front = Math.max(...view.wallTiles.children.map(tile => new THREE.Box3().setFromObject(tile).max.z));
+  const river = {back:PHONE.river.near-.7, height:.46}; // one lying tile of the nearest row
+  assert.ok(front < river.back-river.height/Math.tan(PHONE.elevation));
+});
+
+test('compass and wall count clear every full or overflowing river', t => {
+  const {view} = compassView(t);
+  for (let opener = 0; opener < 4; opener++) {
+    view.updateIndicator({...SEATED, opener});
+    view.compass.updateMatrixWorld(true);
+    const box = part => new THREE.Box3().setFromObject(part);
+    const plate = box(view.compass.children[1]);
+    const parts = [plate, box(view.roundDie), ...view.wallTiles.children.map(box)];
+    assert.ok(parts.slice(2).every(tile => !tile.intersectsBox(plate)), 'the wall tiles stand clear of the plate');
+    for (const riverCount of [18, 24, 30, 64]) {
+      for (const meldCount of [0, 5]) {
+        for (const tile of layout(meldCount, 3, -1, riverCount, true)) {
+          for (const part of parts) assert.ok(!tile.box.intersectsBox(part),
+            `opener ${opener}, ${riverCount} discards: seat ${tile.pid} tile hits the compass`);
+        }
       }
     }
   }
