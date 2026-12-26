@@ -53,7 +53,7 @@ uv sync --locked
 uv run --locked python -m app.web --port 8000
 ```
 
-計分引擎用 Rust 寫成，第一次執行 `uv sync` 時會自動編譯。電腦沒有 Rust 時會自動下載，約占 500 MB。
+行牌和計分引擎用 Rust 寫成，第一次執行 `uv sync` 時會自動編譯。電腦沒有 Rust 時會自動下載，約占 500 MB。
 另外需要 C 編譯工具，macOS 用 `xcode-select --install`，Debian 或 Ubuntu 用 `apt install build-essential`。
 Windows 原生環境還沒測過。用 [Docker](docs/docker.md) 執行就不必準備這些。
 

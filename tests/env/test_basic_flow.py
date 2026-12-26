@@ -134,6 +134,7 @@ def test_public_live_updates_on_angang():
     assert obs_after_kong["live_public"][tile] == 0
 
 
+@pytest.mark.rule(id="FLOWER-WIN")
 @pytest.mark.parametrize("drawer,flower_type,source", [
     (0, "ba_xian", "TSUMO"), (1, "qi_qiang_yi", "RON"),
 ])

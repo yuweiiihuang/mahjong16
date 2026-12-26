@@ -62,7 +62,9 @@ def _awards(context):
     return {i["key"]: i["points"] for i in breakdown[context.winner] if i["key"] != "dealer"}
 
 
-@pytest.mark.parametrize("case", [pytest.param(_case(**c), id=c["id"]) for c in DATA["cases"]])
+@pytest.mark.parametrize("case", [
+    pytest.param(_case(**c), id=c["id"], marks=pytest.mark.rule(id=c["rule"]))
+    for c in DATA["cases"]])
 def test_case(case):
     context = _context(case, tai_cap=case.get("cap"), award_tai=case.get("tai_by_award"))
     if case.get("reject"):
@@ -96,6 +98,7 @@ def test_tables_without_wind_and_flower_scoring_keep_every_other_award():
     assert off == {"menqing": 1, "hun_yi_se": 4}
 
 
+@pytest.mark.rule(id="SPLIT")
 @pytest.mark.parametrize("ping_hu,triplets,expected", [
     (3, 2, "ping_hu"), (2, 3, "san_an_ke"),
 ])
@@ -106,6 +109,7 @@ def test_one_split_supplies_either_ping_hu_or_concealed_triplets(ping_hu, triple
     assert set(_awards(_context(case, table))) == {"menqing", expected}
 
 
+@pytest.mark.rule(id="LAST-TILE")
 def test_last_tile_follows_the_kong_reserve():
     case = _case(**HAND, win="tsumo")
     for left, expected in ((18, True), (16, False)):

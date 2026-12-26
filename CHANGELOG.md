@@ -41,6 +41,8 @@
 
 - 場規和計分表的檢查更嚴格。不能搭配的設定（例如不玩花卻開花胡）、不是整數的台數和莊家台數不是 1 的計分表，
   都會報錯並指出是哪一項。不玩花時花胡會自動關閉。
+- `Mahjong16Env` 的 `players`、`wall`、`turn` 等屬性只供讀取。直接修改不會報錯，也不會影響牌局
+  （[#121](https://github.com/yuweiiihuang/mahjong16/pull/121)）。
 - 新對局隨機決定座位，坐東的人當第一任莊家。第一局也隨機決定誰開門。單人和多人都適用。
   按「開始對局」後才抽，等待畫面不顯示方位和莊家。
 
@@ -48,6 +50,18 @@
 
 - 五份仿各平台的計分表。它們的台數搭配本專案的成立條件會算錯。
 - 計分表的 `ting`（聽牌）項目。自訂的計分表如果有這一項，要先刪掉才能使用。
+- Python 的 `MahjongEnvironment`、`chi_options`，以及 `domain.rules` 裡判斷胡牌、聽牌和順子的函式。
+  環境改用 `Mahjong16Env`，胡牌和聽牌改用 `mahjong16_engine.is_win` 與 `mahjong16_engine.waits`。
+  只供內部使用的行牌和計分類別也一併移除
+  （[#121](https://github.com/yuweiiihuang/mahjong16/pull/121)）。
+
+### 修正
+
+- 同時開兩個分頁時，停在舊畫面的分頁不會再替你出牌，也不會讓你離開後來加入的房間
+  （[#112](https://github.com/yuweiiihuang/mahjong16/pull/112)）。
+- 伺服器時間往回調後，續局不會再接到較早的一局（[#112](https://github.com/yuweiiihuang/mahjong16/pull/112)）。
+- 用程式模擬對局或評估電腦強度時，電腦看不到別人暗槓的牌了，和網頁上的條件相同
+  （[#113](https://github.com/yuweiiihuang/mahjong16/pull/113)）。
 
 ## v0.2.0
 
