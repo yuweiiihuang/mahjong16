@@ -7,23 +7,28 @@ import hmac
 from copy import deepcopy
 from dataclasses import asdict
 import html
+from io import BytesIO
 import json
 import logging
 import math
+import re
 import secrets
+import socket
 import sqlite3
+import sys
 import threading
 import time
 from http.cookies import CookieError, SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlsplit
+from urllib.parse import SplitResult, parse_qs, parse_qsl, unquote, urlencode, urlsplit
 from uuid import uuid4
 
 import mahjong16_engine
 
 from app.web_ai import AdvancedAI, load_advanced_ai
 from app.episode import observation as bot_observation
+from app.web_public import PublicError, PublicRooms, source_ip
 from app.web_rooms import RoomRegistry, WebRoom, legal_match, player_name
 from app.web_view import hide_seats
 from app.hand_store import HandStore, PersistentHandRecorder, RecordingError, _now
@@ -82,6 +87,7 @@ class WebTable:
         self.ai_failures = [None] * 4
         self.ai_pending = None
         self.decision_version = 0
+        self.public_moves: int | None = None
         self.waiting = waiting
         self.record_store = record_store
         self.recording_enabled = record_store is not None and not defer_recording
@@ -435,6 +441,9 @@ class WebTable:
         except RecordingError:
             self.recording_error = True
             raise
+        # Bot searches and pending replies do not change the player's decision window.
+        if self.public_moves is not None and (phase != 'REACTION' or self.env.phase != 'REACTION'):
+            self.public_moves += 1
         resolved = info.get('resolved_claim')
         # Tentative or rejected claims can contain tiles still hidden in a player's hand.
         if resolved:
@@ -514,6 +523,8 @@ class WebTable:
 
     def decision_token(self) -> str | None:
         """Identify the current turn or reaction window without revealing its progress."""
+        if self.public_moves is not None:
+            return f'{self.table_id}.{self.round}.{self.public_moves}'
         if not isinstance(self.env.recorder, PersistentHandRecorder):
             return None
         recorder = self.env.recorder
@@ -1014,6 +1025,10 @@ class WebHandler(SimpleHTTPRequestHandler):
                              '/api/sessions', '/api/session', '/api/home'):
             super().do_GET()
             return
+        self.get_api(path)
+
+    def get_api(self, path: SplitResult) -> None:
+        """Serve a recognized read endpoint."""
         sid = ''
         try:
             if path.path == '/api/home':
@@ -1093,7 +1108,6 @@ class WebHandler(SimpleHTTPRequestHandler):
                              '/api/practice'):
             self.send_error(404)
             return
-        sid = ''
         try:
             origin = self.headers.get('Origin')
             if (self.headers.get_content_type() != 'application/json' or
@@ -1105,6 +1119,18 @@ class WebHandler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(length))
             if not isinstance(body, dict):
                 raise ValueError('無效請求')
+        except OSError as error:
+            self.respond({'error': str(error)}, '', 503)
+            return
+        except (ValueError, TypeError) as error:
+            self.respond({'error': str(error)}, '', 400)
+            return
+        self.post_api(body)
+
+    def post_api(self, body: dict) -> None:
+        """Dispatch an operation after the entire request body has arrived."""
+        sid = ''
+        try:
             if self.path == '/api/practice':
                 sid = self.identity()
                 try:
@@ -1114,7 +1140,7 @@ class WebHandler(SimpleHTTPRequestHandler):
                 else:
                     raise ValueError('請先離開目前房間。')
                 with self.session_lock:
-                    current = self.sessions[sid]
+                    current = self.sessions.get(sid)
                     if current is not None and current.waiting:
                         data = current.snapshot()
                     else:
@@ -1297,21 +1323,143 @@ class WebHandler(SimpleHTTPRequestHandler):
         self.connection.settimeout(30)
 
 
+class PublicServer(ThreadingHTTPServer):
+    """Keep socket addresses and request details out of uncaught error logs."""
+
+    def __init__(self, address, handler):
+        if ':' in address[0]:
+            self.address_family = socket.AF_INET6
+        super().__init__(address, handler)
+
+    def handle_error(self, request, client_address) -> None:
+        logging.error('%s', type(sys.exception()).__name__)
+
+
+class PublicHandler(WebHandler):
+    """Run the usual API with transient header credentials and no persistent store."""
+
+    rooms: PublicRooms
+    client_ip_header: str | None = None
+    record_store = None
+    trusted_identity_issuer = ''
+    access_authorization = b''
+
+    def log_message(self, *args) -> None:
+        """Request lines can contain room codes."""
+
+    def send_head(self):
+        """Identify public mode before the page reads any browser preferences."""
+        target = Path(self.translate_path(self.path)).resolve()
+        if target not in (WEB_ROOT, WEB_ROOT / 'index.html'):
+            return super().send_head()
+        page = (WEB_ROOT / 'index.html').read_bytes().replace(b'<html ', b'<html data-public ', 1)
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(page)))
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        return BytesIO(page)
+
+    def identity(self) -> str:
+        """Only the credential validated under the registry lock is authoritative."""
+        return self.sid
+
+    def table(self, expected: str | None = None) -> tuple[str, WebTable]:
+        """A read or a room credential must never create a practice table."""
+        if self.sid not in self.sessions:
+            raise ValueError('請先建立單人桌。')
+        return super().table(expected)
+
+    def get_api(self, path: SplitResult) -> None:
+        self._dispatch(path.path, super().get_api, path)
+
+    def post_api(self, body: dict) -> None:
+        self._dispatch(self.path, super().post_api, body)
+
+    def respond(self, data: dict, sid: str, status: int = 200) -> None:
+        """Defer socket writes until after admission and publication release the lock."""
+        if getattr(self, '_dispatching', False):
+            self._reply = data, status
+        else:
+            super().respond(data, '', status)
+
+    def _dispatch(self, path, dispatch, argument) -> None:
+        addresses = (self.headers.get_all(self.client_ip_header, []) if self.client_ip_header
+                     else [self.client_address[0]])
+        tokens = self.headers.get_all('X-Mahjong16-Token', [])
+        try:
+            with self.session_lock:
+                now = time.monotonic()
+                self.rooms.expire(now)
+                previous = self.rooms.validate(tokens)
+                source = source_ip(addresses)
+                self.sid = self.rooms.admit(path, previous, source, now)
+                self._dispatching = True
+                dispatch(argument)
+                self._dispatching = False
+                data, status = self._reply
+                del self._reply
+                if path == '/api/room/state':
+                    # Condition.wait releases the registry lock. Expiry wakes all pollers.
+                    self.rooms.validate(tokens)
+                if status == 200:
+                    self.rooms.accepted(path, self.sid, previous, data, source, time.monotonic())
+        except PublicError as error:
+            data, status = {'error': str(error), 'code': error.code}, error.status
+        super().respond(data, '', status)
+
+
+def public_handler(max_tables: int = 6, max_practice: int = 3, max_players: int = 24,
+                   client_ip_header: str | None = None,
+                   max_tables_per_ip: int = 2) -> type[PublicHandler]:
+    """Bind one registry to all request threads and the scheduler for this server."""
+    registry = PublicRooms(max_tables, max_practice, max_players, max_tables_per_ip)
+
+    class Handler(PublicHandler):
+        rooms = registry
+        sessions = registry.practice
+        session_lock = registry.lock
+
+    Handler.client_ip_header = client_ip_header
+    return Handler
+
+
 def main() -> None:
     """Start the web table; expose only behind an HTTPS reverse proxy for internet play."""
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=8000)
     parser.add_argument('--host', default='127.0.0.1')
-    parser.add_argument('--record-db', type=Path, default=Path('data/hands.sqlite3'),
+    parser.add_argument('--public', action='store_true',
+                        help='Allow anonymous play without cookies or hand records.')
+    parser.add_argument('--max-tables', type=int, default=6)
+    parser.add_argument('--max-practice', type=int, default=3)
+    parser.add_argument('--max-tables-per-ip', type=int, default=2)
+    parser.add_argument('--max-players', type=int, default=24)
+    parser.add_argument('--client-ip-header', help='Single IP header set by a trusted proxy.')
+    parser.add_argument('--record-db', type=Path,
                         help='Private SQLite hand records, outside the public web root.')
     parser.add_argument('--access-password-file', type=Path,
                         help='Protect all requests with a passcode read from this file.')
-    parser.add_argument('--trusted-identity-issuer', default='',
+    parser.add_argument('--trusted-identity-issuer',
                         help='Trust the private gateway subject only with its Basic credential.')
     args = parser.parse_args()
+    if args.public:
+        for name in ('access_password_file', 'trusted_identity_issuer', 'record_db'):
+            if getattr(args, name) is not None:
+                parser.error('--public cannot be used with --' + name.replace('_', '-'))
+        if min(args.max_tables, args.max_practice, args.max_players, args.max_tables_per_ip) < 1:
+            parser.error('Public table and player limits must be positive.')
+        if args.client_ip_header is not None and (
+                not re.fullmatch(r'[A-Za-z0-9-]+', args.client_ip_header)
+                or args.client_ip_header.lower() == 'cookie'):
+            parser.error('Invalid --client-ip-header')
     if args.trusted_identity_issuer and not args.access_password_file:
         parser.error('--trusted-identity-issuer requires --access-password-file')
-    WebHandler.trusted_identity_issuer = args.trusted_identity_issuer
+    handler = WebHandler
+    if args.public:
+        handler = public_handler(args.max_tables, args.max_practice, args.max_players,
+                                 args.client_ip_header, args.max_tables_per_ip)
+    handler.trusted_identity_issuer = args.trusted_identity_issuer or ''
     if args.access_password_file:
         try:
             password = args.access_password_file.read_text(encoding='utf-8').strip()
@@ -1321,19 +1469,22 @@ def main() -> None:
             parser.error('Access password must contain at least 16 characters.')
         WebHandler.access_authorization = b'Basic ' + base64.b64encode(
             f'friend:{password}'.encode('utf-8'))
+    if not args.public:
+        try:
+            handler.record_store = HandStore(args.record_db or Path('data/hands.sqlite3'))
+        except (OSError, ValueError, sqlite3.Error) as error:
+            parser.error(f'Cannot open hand-record database: {error}')
     try:
-        WebHandler.record_store = HandStore(args.record_db)
-    except (OSError, ValueError, sqlite3.Error) as error:
-        parser.error(f'Cannot open hand-record database: {error}')
-    try:
-        server = ThreadingHTTPServer((args.host, args.port), WebHandler)
+        server_type = PublicServer if args.public else ThreadingHTTPServer
+        server = server_type((args.host, args.port), handler)
     except OSError:
-        WebHandler.record_store.close()
+        if handler.record_store is not None:
+            handler.record_store.close()
         raise
-    WebHandler.ai_service = load_advanced_ai()
+    handler.ai_service = load_advanced_ai()
     server.daemon_threads = False
     stop = threading.Event()
-    scheduler = threading.Thread(target=WebHandler.rooms.run, args=(stop,), daemon=True)
+    scheduler = threading.Thread(target=handler.rooms.run, args=(stop,), daemon=True)
     scheduler.start()
     print(f'mahjong16：http://{args.host}:{args.port}', flush=True)
     try:
@@ -1342,9 +1493,10 @@ def main() -> None:
         stop.set()
         scheduler.join()
         server.server_close()
-        if WebHandler.ai_service is not None:
-            WebHandler.ai_service.close()
-        WebHandler.record_store.close()
+        if handler.ai_service is not None:
+            handler.ai_service.close()
+        if handler.record_store is not None:
+            handler.record_store.close()
 
 
 if __name__ == '__main__':

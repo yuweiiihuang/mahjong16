@@ -48,7 +48,7 @@ test('settings save syncs preferences, preserves newer dialogs and restores cont
         }),
         renderer:{shadowMap:{}},
       },
-      localStorage:{setItem:(key,value) => stored.set(key,value)},
+      storage:{setItem:(key,value) => stored.set(key,value)},
       document:{querySelector:() => ({value:'tiles'}), querySelectorAll:() => [], body:{classList:{toggle() {}}}},
       updateSound() {}, renderHand() {}, person() {}, renderTing() {}, renderActions() {}, toast:message => messages.push(message),
       busy:false, request:async (path,body) => {
@@ -92,4 +92,22 @@ test('settings save syncs preferences, preserves newer dialogs and restores cont
     assert.equal(stored.get('mahjong16-hints'), 'false');
     assert.equal(stored.get('mahjong16-chi-mode'), 'tiles');
   }
+});
+
+test('public iPhone install preference stays in the tab', () => {
+  const nodes = {'home-install':{}, 'home-install-close':{}};
+  const sessionStorage = {
+    getItem:key => sessionStorage[key], setItem:(key,value) => { sessionStorage[key] = value; },
+  };
+  const context = vm.createContext({
+    document:{documentElement:{hasAttribute:name => name === 'data-public'}},
+    navigator:{userAgent:'iPhone'}, installed:false, sessionStorage,
+    $:id => nodes[id],
+  });
+  const setup = source.slice(source.indexOf('const publicMode ='), source.indexOf('const $ ='));
+  const tip = source.slice(source.indexOf('const isIPhone ='), source.indexOf('async function showHome('));
+  vm.runInContext(setup + tip, context);
+  assert.equal(nodes['home-install'].hidden, false);
+  nodes['home-install-close'].onclick();
+  assert.equal(sessionStorage['mahjong16-install-tip'], 'hidden');
 });
