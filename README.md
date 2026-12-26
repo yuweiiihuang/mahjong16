@@ -24,7 +24,7 @@ mahjong16 是可自行架設的台灣 16 張麻將網頁牌桌，單人可與三
 安裝 Docker 後，下載設定檔。
 
 ```sh
-git clone --branch v0.3.1 https://github.com/yuweiiihuang/mahjong16.git
+git clone --branch v0.3.2 https://github.com/yuweiiihuang/mahjong16.git
 cd mahjong16
 ```
 
@@ -33,7 +33,7 @@ cd mahjong16
 
 ```dotenv
 MAHJONG_PASSWORD_FILE="/absolute/path/to/access-password.txt"
-MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.3.1
+MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.3.2
 ```
 
 在原生 Linux 上，容器以 UID 10001 讀取通行碼檔，啟動前先設定權限。Docker Desktop 不需要這一步，
