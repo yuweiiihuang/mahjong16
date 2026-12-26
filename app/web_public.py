@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from ipaddress import IPv6Network, ip_address
 import logging
 import secrets
 import threading
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable, Iterator
 
-from app.web_rooms import RoomRegistry
+from app.web_rooms import RoomRegistry, WebRoom
 
 if TYPE_CHECKING:
     from app.web import WebTable
@@ -60,6 +61,7 @@ class PublicRooms(RoomRegistry):
                  max_tables_per_ip: int) -> None:
         super().__init__()
         self.lock = threading.RLock()
+        self.admission = threading.Lock()
         self.max_rooms = max_tables
         self.max_practice = max_practice
         self.max_players = max_players
@@ -67,6 +69,28 @@ class PublicRooms(RoomRegistry):
         self.practice: dict[str, WebTable] = {}
         self.activity: dict[WebTable, Activity] = {}
         self.attempts: OrderedDict[tuple[str, bool], list[float]] = OrderedDict()
+        self.polls: dict[str, object] = {}
+
+    def poll(self, room: WebRoom, sid: str, limit: int, passive: bool) -> bool:
+        """Replace a seat's waiter under room.changed. Passive tabs never displace it."""
+        ticket = object()
+        with self.lock:
+            if sid in self.polls:
+                if passive:
+                    return True
+                room.changed.notify_all()
+            elif len(self.polls) >= limit:
+                return True
+            self.polls[sid] = ticket
+        version = room.version
+        try:
+            room.changed.wait_for(lambda: self.stopping or room.version != version
+                                  or self.polls.get(sid) is not ticket, timeout=20)
+            return self.polls.get(sid) is not ticket
+        finally:
+            with self.lock:
+                if self.polls.get(sid) is ticket:
+                    del self.polls[sid]
 
     def _limit(self, source: str, join: bool, now: float) -> None:
         key = (source, join)
@@ -134,11 +158,11 @@ class PublicRooms(RoomRegistry):
                     player == room.record_ids[sid] for player, _ in room.requests):
                 data.update(reaction_choice=None, reaction_actions=[])
             if path == '/api/rooms':
-                room.changed = threading.Condition(self.lock)
                 table.room_checkpoint = None
         elif sid in self.practice:
             table = self.practice[sid]
             if table.public_moves is None:
+                table.lock = threading.RLock()
                 table.public_moves = 0
                 data['decision_token'] = table.decision_token()
             if path != '/api/home':
@@ -152,6 +176,15 @@ class PublicRooms(RoomRegistry):
         if path not in ('/api/home', '/api/state', '/api/room/state'):
             activity.operated = now
 
+    def create(self, sid: str, table_factory: Callable[..., WebTable], name: str = '', *,
+               player_id: str | None = None) -> WebRoom:
+        """Build the initial deal outside the registry while admission protects quotas."""
+        with self.lock:
+            if sid in self.memberships:
+                raise ValueError('請先離開目前房間。')
+        table = table_factory(human_pids={0, 1, 2, 3})
+        return super().create(sid, lambda **kwargs: table, name, player_id=player_id)
+
     def _drop_practice(self, sid: str) -> None:
         table = self.practice.pop(sid)
         table.cancel_ai()
@@ -159,46 +192,98 @@ class PublicRooms(RoomRegistry):
 
     def leave(self, sid: str, code: str | None = None, *, expired: bool = False) -> None:
         """Remove private seat data before a bot or another player can take over."""
-        room = self.get(sid)
-        if code and room.code != code:
-            raise ValueError('目前未在指定的房間。')
-        pid = room.seats.index(sid)
-        super().leave(sid, code)
-        room.record_ids.pop(sid)
-        room.table.auto_ting_discard[pid] = True
-        if not any(room.seats):
-            del self.rooms[room.code]
-            del self.activity[room.table]
-        elif not expired:
-            self.activity[room.table].operated = time.monotonic()
+        with self.lock:
+            room = self.get(sid)
+            if code and room.code != code:
+                raise ValueError('目前未在指定的房間。')
+            pid = room.seats.index(sid)
+            super().leave(sid, code)
+            room.record_ids.pop(sid)
+            room.table.auto_ting_discard[pid] = True
+            if not any(room.seats):
+                del self.rooms[room.code]
+                del self.activity[room.table]
+            elif not expired:
+                self.activity[room.table].operated = time.monotonic()
 
-    def expire(self, now: float) -> None:
-        """Run under the admission lock both on requests and during quiet periods."""
-        while self.attempts and now - next(iter(self.attempts.values()))[-1] >= 60:
-            self.attempts.popitem(last=False)
-        for sid, table in list(self.practice.items()):
-            activity = self.activity[table]
-            if now - activity.seen >= 300 or activity.expired(now, table.waiting):
-                self._drop_practice(sid)
-        for room in list(self.rooms.values()):
-            activity = self.activity[room.table]
-            expired = activity.expired(now, not room.started)
-            for sid, seen in list(room.seen.items()):
-                if expired or now - seen >= 300:
-                    self.leave(sid, expired=True)
+    def _expire_room(self, room: WebRoom, now: float) -> None:
+        expired = self.activity[room.table].expired(now, not room.started)
+        for sid, seen in list(room.seen.items()):
+            if expired or now - seen >= 300:
+                self.leave(sid, expired=True)
 
-    def _tick(self, now: float) -> None:
-        self.expire(now)
-        for room in self.rooms.values():
+    def _expire_practice(self, sid: str, table: WebTable, now: float) -> None:
+        activity = self.activity[table]
+        if now - activity.seen >= 300 or activity.expired(now, table.waiting):
+            self._drop_practice(sid)
+
+    @contextmanager
+    def operation(self, tokens: list[str], path: str, source: str,
+                  code: object) -> Iterator[tuple[str, str]]:
+        """Serialize competing admissions through publication without blocking live games."""
+        entry = path in ('/api/rooms', '/api/room/join', '/api/practice', '/api/new')
+        if entry:
+            self.expire(time.monotonic())
+        join = path == '/api/room/join' and isinstance(code, str) and len(code) == 8
+        with self.lock:
+            sid = self.validate(tokens)
+            table = self.practice.get(sid)
+            room = self.rooms.get(self.memberships.get(sid))
+            if join and not room:
+                room = self.rooms.get(code.upper())
+                if room and room.table not in self.activity:
+                    room = None
+        # Lock order: practice, room, admission, registry. Revalidate after waiting.
+        with (table.lock if table else nullcontext(),
+              room.changed if room else nullcontext(),
+              self.admission if entry else nullcontext()):
+            with self.lock:
+                now = time.monotonic()
+                if table and self.practice.get(sid) is table:
+                    self._expire_practice(sid, table, now)
+                if room and self.rooms.get(room.code) is room:
+                    self._expire_room(room, now)
+                self.validate(tokens)
+                admitted = self.admit(path, sid, source, now)
+                if join and sid not in self.memberships and (
+                        room is None or self.rooms.get(code.upper()) is not room):
+                    raise PublicError('找不到房間，可能已結束。')
+            yield sid, admitted
+
+    def expire(self, now: float, *, tick: bool = False) -> None:
+        """Skip busy tables. Their requests renew activity before releasing the table lock."""
+        with self.lock:
+            while self.attempts and now - next(iter(self.attempts.values()))[-1] >= 60:
+                self.attempts.popitem(last=False)
+            practices = list(self.practice.items())
+            rooms = list(self.rooms.values())
+        for sid, table in practices:
+            if table.lock.acquire(blocking=False):
+                try:
+                    with self.lock:
+                        if self.practice.get(sid) is table:
+                            self._expire_practice(sid, table, now)
+                finally:
+                    table.lock.release()
+        for room in rooms:
+            if not room.changed.acquire(blocking=False):
+                continue
             try:
-                room.tick(now)
-            except Exception:
-                logging.error('Public room tick failed')
-                room.table.recording_error = True
-                room.publish()
+                with self.lock:
+                    if room.table not in self.activity:
+                        continue
+                    self._expire_room(room, now)
+                if tick and any(room.seats):
+                    try:
+                        room.tick(now)
+                    except Exception:
+                        logging.error('Public room tick failed')
+                        room.table.recording_error = True
+                        room.publish()
+            finally:
+                room.changed.release()
 
     def run(self, stop: threading.Event) -> None:
         """Drive bots and expiry without retaining a discarded table between ticks."""
         while not stop.wait(.1):
-            with self.lock:
-                self._tick(time.monotonic())
+            self.expire(time.monotonic(), tick=True)

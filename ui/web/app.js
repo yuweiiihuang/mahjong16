@@ -1720,13 +1720,22 @@ function acceptRoom(result) {
 }
 const RECONNECTING = '重新連線中…';
 async function pollRoom(generation) {
+  let passive = false, delayed = false;
   while (roomMode && generation === pollGeneration) {
     if (busy) { await new Promise(resolve => setTimeout(resolve, 100)); continue; }
     try {
       // After a dropped connection, ask for the current state instead of waiting for a change.
-      const path = `/api/room/state?after=${roomOffline ? -1 : state.version}`;
+      if (delayed) {
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        if (!roomMode || generation !== pollGeneration) return;
+        if (busy) continue;
+      }
+      const path = `/api/room/state?after=${roomOffline ? -1 : state.version}` +
+        (passive ? '&passive=1' : '');
       const result = await request(state.room ? `${path}&room=${state.room.code}` : path);
       if (generation !== pollGeneration || !roomMode) return;
+      delayed = !!result.poll_retry;
+      passive ||= delayed;
       if (roomOffline) { roomOffline = false; if (state && !replay) render(); }
       if (!busy && result.version >= state.version) {
         const old = state; state = result;
