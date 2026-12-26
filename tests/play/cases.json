@@ -455,6 +455,20 @@
   [3, "DISCARD 3W"],
   {"seat": 2, "can": ["HU"]}
  ]},
+{"id": "kong-when-only-a-fifth-copy-would-win",
+ "why": "手上已有四張東、只差第五張東，不算聽牌，明槓後不過水",
+ "rule": "PASS-WIN",
+ "hands": {"2": "1W 2W 3W 4W 5W 6W 7W 8W 9W 9D 9D 9D E E E E"},
+ "draws": "9D 3B",
+ "replacements": "3B",
+ "steps": [
+  [0, "DISCARD 9D"],
+  [2, "GANG"],
+  {"seat": 2, "drawn": "3B", "win_blocked": false},
+  [2, "DISCARD E"],
+  [3, "DISCARD 3B"],
+  {"seat": 2, "can": ["HU"]}
+ ]},
 {"id": "kong-while-ready-may-win-its-replacement",
  "why": "場規開啟時，明槓補牌可自摸；沒胡就繼續過水",
  "rule": "PASS-WIN",

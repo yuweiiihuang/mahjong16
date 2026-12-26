@@ -131,8 +131,8 @@ impl Player {
         count(self.hand.iter().copied().chain([tile])).is_some_and(|c| is_win(&c, self.sets()))
     }
 
-    fn waits(&self) -> u64 {
-        count(self.hand.iter().copied()).map_or(0, |c| waits(&c, self.sets()))
+    fn waits(&self) -> Vec<u8> {
+        open_waits(&self.hand, &self.melds)
     }
 
     /// Remove copies from the hand first, then the drawn tile.
@@ -575,7 +575,7 @@ impl Hand {
             && (legal.contains(&Action::Win)
                 || (*action == Action::Gang
                     && !self.players[pid].win_blocked
-                    && self.players[pid].waits() != 0))
+                    && !self.players[pid].waits().is_empty()))
     }
 
     /// Apply one seat's choice. An illegal one changes nothing.
@@ -609,7 +609,8 @@ impl Hand {
                 // The drawn tile is held apart, so before the first discard the hand is still
                 // the deal. The dealer is dealt a tile more and must discard to become ready.
                 let me = &self.players[pid];
-                let from_deal = me.river.is_empty() && (pid == self.dealer || me.waits() != 0);
+                let from_deal =
+                    me.river.is_empty() && (pid == self.dealer || !me.waits().is_empty());
                 self.discard(pid, tile, drawn);
                 self.players[pid].ready = Some(Declared {
                     discards: self.discards,
@@ -658,7 +659,7 @@ impl Hand {
         me.just_ponged = false;
         if self.rules.pass_blocks_wins {
             // Discarding a tile the hand waits for lets that win go too.
-            let own_wait = me.waits() & (1 << tile) != 0;
+            let own_wait = me.waits().contains(&tile);
             me.win_blocked = own_wait || (me.win_blocked && !me.lifts_block);
         }
         me.lifts_block = false;

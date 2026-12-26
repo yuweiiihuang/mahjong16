@@ -61,14 +61,16 @@ def test_flowers_replaced_in_the_deal_do_not_make_the_dealers_win_gang_shang(mon
     assert "tian_hu" in awards and "gang_shang" not in awards
 
 
-@pytest.mark.parametrize("hand,draw,discard,kong_first,expected", [
-    pytest.param(READY, Tile.D9, Tile.D9, False, "tian_ting", id="ready-when-dealt"),
-    pytest.param(CHOWS + [Tile.B5, Tile.B5, Tile.B7, Tile.D9], Tile.B8, Tile.D9, False, "di_ting",
-                 id="ready-after-the-first-draw"),
-    pytest.param(READY, Tile.D9, Tile.D9, True, None, id="concealed-kong-came-first"),
+@pytest.mark.parametrize("hand,draw,discard,kong_first,win,expected", [
+    pytest.param(READY, Tile.D9, Tile.D9, False, Tile.B9, "tian_ting", id="ready-when-dealt"),
+    pytest.param(CHOWS + [Tile.B5, Tile.B5, Tile.B7, Tile.D9], Tile.B8, Tile.D9, False, Tile.B9,
+                 "di_ting", id="ready-after-the-first-draw"),
+    pytest.param(CHOWS + [Tile.B8] * 4, Tile.D9, Tile.B8, False, Tile.D9, "di_ting",
+                 id="dealt-hand-needed-a-fifth-copy"),
+    pytest.param(READY, Tile.D9, Tile.D9, True, Tile.B9, None, id="concealed-kong-came-first"),
 ])
 def test_ready_awards_depend_on_the_deal_and_earlier_kongs(
-    monkeypatch, hand, draw, discard, kong_first, expected,
+    monkeypatch, hand, draw, discard, kong_first, win, expected,
 ):
     dealer = [Tile.C] * 3 + HONORS[2:] + DULL[:9]
     env = _env(monkeypatch, {0: dealer, 1: hand}, [Tile.C, draw], [Tile.P])
@@ -78,5 +80,5 @@ def test_ready_awards_depend_on_the_deal_and_earlier_kongs(
     _pass_all(env)
     env.step({"type": "TING", "tile": int(discard),
               "from": "drawn" if discard == draw else "hand"})
-    env.winner, env.win_source, env.win_tile, env.turn_at_win = 1, "RON", int(Tile.B9), 2
+    env.winner, env.win_source, env.win_tile, env.turn_at_win = 1, "RON", int(win), 2
     assert _awards(env) & {"tian_ting", "di_ting"} == ({expected} if expected else set())
