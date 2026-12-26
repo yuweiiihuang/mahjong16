@@ -394,13 +394,16 @@ test('a choice that lets a win go needs 過水, and 返回 takes the place of th
     source.indexOf('async function newGame(')), ctx);
   const shown = () => target.children.map(button => button.textContent);
   const press = text => target.children.find(button => button.textContent === text).onclick();
+  const colour = () => target.children.find(button => button.textContent === '過水').dataset.action;
   ctx.renderActions();
   press('過');
   assert.deepEqual(shown(), ['碰','胡','過水','返回']);
+  assert.equal(colour(), 'PASS');
   press('返回');
   assert.deepEqual(shown(), ['碰','胡','過']);
   press('碰');
   assert.deepEqual(shown(), ['過水','返回','胡','過']);
+  assert.equal(colour(), 'PONG', '過水 looks like the choice it stands for');
   assert.deepEqual(sent, []);
   press('過水');
   assert.deepEqual(sent, ['PONG']);
@@ -412,6 +415,7 @@ test('a choice that lets a win go needs 過水, and 返回 takes the place of th
   ctx.renderActions();
   ctx.perform({type:'DISCARD',tile:4,from:'drawn'});
   assert.deepEqual(shown(), ['自摸','過水','返回']);
+  assert.equal(colour(), 'PASS');
   ctx.state = {...ctx.state,hand:[2,2]};
   ctx.renderActions();
   assert.deepEqual(shown(), ['自摸'], 'a new decision drops the question');

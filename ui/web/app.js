@@ -327,6 +327,8 @@ function renderWinPass(target) {
   const {action, proceed} = winPass;
   const agree = actionButton('過水', {type:'PASS'});
   agree.title = '放掉這次胡牌。下次摸到不能胡的牌並打出後，才能再胡。';
+  // Coloured like the choice that lets the win go. Discarding has no button of its own.
+  if (action.type !== 'DISCARD') agree.dataset.action = action.type;
   agree.onclick = () => { winPass.agreed = true; proceed(); };
   const back = actionButton('返回', {type:'PASS'});
   back.onclick = () => { winPass = null; renderActions(); renderHand(); };
