@@ -6,10 +6,10 @@
 ## 安裝與啟動
 
 到[發布頁](https://github.com/yuweiiihuang/mahjong16/releases)選一個版本，下載同版本的設定檔。
-以下以 `v0.2.0` 為例。
+以下以 `v0.3.0` 為例。
 
 ```sh
-git clone --branch v0.2.0 https://github.com/yuweiiihuang/mahjong16.git
+git clone --branch v0.3.0 https://github.com/yuweiiihuang/mahjong16.git
 cd mahjong16
 ```
 
@@ -19,7 +19,7 @@ cd mahjong16
 ```dotenv
 MAHJONG_PASSWORD_FILE="/absolute/path/to/access-password.txt"
 MAHJONG_PORT=8000
-MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.2.0
+MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.3.0
 ```
 
 `MAHJONG_PORT` 設定主機埠，預設是 8000。`MAHJONG_IMAGE` 指定映像版本，不會自動更新。
@@ -74,7 +74,7 @@ Compose 預設只把牌桌開在 Docker 主機的 `127.0.0.1`。要讓朋友從�
 
 ```sh
 git fetch --tags
-git checkout v0.3.0
+git checkout v0.4.0
 docker compose pull web
 docker compose up -d --no-build --pull never --wait web
 ```

@@ -95,7 +95,7 @@ Funnel 在外側提供 HTTPS，將帳號的 8443 埠轉至主機 loopback 的 18
 把下列變數改成實際值，設定目錄本身須是新目錄。
 
 ```sh
-export MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.2.0
+export MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.3.0
 docker pull "$MAHJONG_IMAGE"
 export MAHJONG_POCKET_CONFIG=/absolute/path/to/pocket-private
 origin=https://<host>.<tailnet>.ts.net
