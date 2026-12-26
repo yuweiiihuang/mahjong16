@@ -33,7 +33,7 @@ class TableManager:
     """Lightweight match/table manager for multi‑hand flow.
 
     Responsibilities:
-      - Randomize initial seating (seat_winds) and dealer, independently.
+      - Randomize initial seating (seat_winds); the East seat deals first.
       - Start each hand with current quan_feng / dealer / dealer_streak.
       - On hand end: 連莊 → streak+1; 下莊 → rotate dealer to next pid, reset streak, pass_count+1.
       - After pass_count reaches n_players → bump quan_feng; when it wraps back to 'E', re‑randomize seating.
