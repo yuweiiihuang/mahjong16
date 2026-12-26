@@ -3,9 +3,9 @@ import { DEFAULT_TILE_FONT, validTileFont, tileAsset } from './tile-fonts.mjs?v=
 import * as THREE from './vendor/three.module.js';
 import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 import { loadTileImage } from './tile-images.mjs';
-import { WIND_LABELS, doorWinds } from './door-wind.mjs?v=compass-3';
+import { WIND_LABELS, doorWinds } from './door-wind.mjs?v=compass-4';
 import { PHONE, fitPhoneCamera, meldTiles, phoneDiscardStart, phoneFrame, placePhoneHand,
-  placePhoneRiver, placePhoneSeat } from './phone-table.mjs?v=wide-40';
+  placePhoneRiver, placePhoneSeat } from './phone-table.mjs?v=wide-41';
 
 // All seats share these physical dimensions, this table, and this camera.
 const TILE = { width: 1, height: 1.4, depth: .42, pitch: 1.045 };
@@ -285,7 +285,8 @@ export class MahjongTableView {
       const pid = order[(ownSeat+seat)%4];
       const active = Boolean(state) && !state.done && state.phase !== 'REACTION' && state.actor === pid;
       block(...box,active?COMPASS_LIT:COMPASS_IDLE);
-      if (door) this.printCompass(ctx,WIND_LABELS[door[pid]],...wind,.41,
+      const label = started && WIND_LABELS[state.seat_winds?.[pid]];
+      if (label) this.printCompass(ctx,label,...wind,.41,
         active?'#102d29':'#6f7f74',active?700:500);
     });
     block(-x+inset,-y+inset,2*(x-inset),2*(y-inset),'#ebe7d6');

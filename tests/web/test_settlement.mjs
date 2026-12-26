@@ -81,13 +81,17 @@ test('settlement labels each player\'s door wind when the opener is known', () =
   elements['result-players'].children = [];
   ctx.showResult();
   const cards = elements['result-players'].children;
-  assert.deepEqual(cards.map(c=>c.children[0].innerHTML.match(/class="result-wind" aria-label="(.*?)"/)[1]),
-    ['本局門風北','本局門風東','本局門風南','本局門風西']);
+  const html = cards.map(c=>c.children[0].innerHTML);
+  assert.deepEqual(html.map(text=>text.match(/class="result-wind" aria-label="(.*?)"/)[1]),
+    ['座位南','座位東','座位西','座位北'], 'the large wind is the fixed seat');
+  assert.deepEqual(html.map(text=>text.match(/class="result-wind".*?>(.*?)</)[1]), ['南','東','西','北']);
+  assert.deepEqual(html.map(text=>text.match(/class="result-door">(.*?)</)[1]),
+    ['門風北','門風東','門風南','門風西']);
 });
 
 test('settlement omits door winds for records without an opener', () => {
   const {elements} = settlementView();
-  assert.ok(elements['result-players'].children.every(c=>c.children[0].innerHTML.includes('<span class="result-wind"></span>')));
+  assert.ok(elements['result-players'].children.every(c=>!c.children[0].innerHTML.includes('門風')));
 });
 
 test('every settlement hand and meld uses the viewer order rather than its owner preference', () => {

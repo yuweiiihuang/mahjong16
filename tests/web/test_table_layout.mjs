@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../../ui/web/vendor/three.module.js';
 import { MahjongTableView, dieFaces } from '../../ui/web/table3d.js';
-import { PHONE, placePhoneHand, placePhoneRiver, placePhoneSeat } from '../../ui/web/phone-table.mjs?v=wide-40';
+import { PHONE, placePhoneHand, placePhoneRiver, placePhoneSeat } from '../../ui/web/phone-table.mjs?v=wide-41';
 
 test('safe-area CSS includes wide landscape touch phones without matching wide desktops', () => {
   const css=readFileSync(new URL('../../ui/web/style.css',import.meta.url),'utf8');
@@ -789,7 +789,7 @@ function compassView(t) {
   return {view, face:prints[0], count:prints[1]};
 }
 
-test('compass prints every door wind and whose turn it is', t => {
+test('compass prints every seat wind and whose turn it is', t => {
   const {view, face, count} = compassView(t);
   const state = {seating_order:[2,3,0,1], seat_winds:['W','N','E','S'], dealer:3,
     remaining:28, actor:0, done:false, quan_feng:'E', opener:2};
@@ -805,9 +805,12 @@ test('compass prints every door wind and whose turn it is', t => {
     assert.deepEqual(face.prints.slice(0,4).map(print => print.at), sides);
     assert.deepEqual(count.prints.map(print => print.value), ['28']);
   }
-  state.opener = 0;
-  view.updateIndicator(state);
-  assert.deepEqual(values(), ['東','南','西','北'], 'door winds follow the opener');
+  for (const change of [{opener:0}, {dealer:0}, {opener:null}]) {
+    view.updateIndicator({...state, ...change});
+    assert.deepEqual(values(), ['西','北','東','南'], 'the seats stay put from hand to hand');
+  }
+  view.updateIndicator({...state, seating_order:[0,2,1,3], seat_winds:['E','W','S','N']});
+  assert.deepEqual(values(), ['東','南','西','北'], 'the plate follows a drawn seating order');
   for (const change of [{done:true}, {phase:'REACTION'}, {actor:null}]) {
     view.updateIndicator({...state, ...change});
     assert.deepEqual(lit(), [], 'no side is lit while nobody is to act');
@@ -820,7 +823,8 @@ test('compass prints every door wind and whose turn it is', t => {
   }
 });
 
-const SEATED = {seating_order:[0,1,2,3], dealer:0, opener:0, remaining:43, actor:0, quan_feng:'E'};
+const SEATED = {seating_order:[0,1,2,3], dealer:0, opener:0, remaining:43, actor:0, quan_feng:'E',
+  seat_winds:['E','S','W','N']};
 const shown = group => group.children.filter(die => die.visible);
 
 test('the dealer dice count the hands dealt in a row, inside the dealer side', t => {
