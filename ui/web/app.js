@@ -7,7 +7,7 @@ import { loadTileImage } from './tile-images.mjs';
 import { randomPlayerName } from './player-names.mjs?v=selected-names-8';
 import { renderScoreChart } from './session-chart.mjs?v=session-reveal-1';
 import { meldCuePosition } from './meld-cue.mjs?v=below-1';
-import { WIND_LABELS, doorWinds, roundName, tableLabel } from './door-wind.mjs?v=compass-3';
+import { WIND_LABELS, doorWinds, roundName, tableLabel } from './door-wind.mjs?v=compass-4';
 
 // shortcut: carries settings saved before the rename; drop once returning players have loaded it.
 try {
@@ -640,11 +640,11 @@ function render(){
   // Phones have no room for these on the table: the menu lists them.
   document.querySelector('.header-right').dataset.progress = state.waiting ? ''
     : [roundName(state), $('round').textContent, Number.isInteger(state.jang_count) && $('jang').textContent].filter(Boolean).join(' · ');
-  const order = state.seating_order, ownSeat = order.indexOf(0), door = doorWinds(state);
+  const order = state.seating_order, ownSeat = order.indexOf(0);
   ['.wind-bottom','.wind-right','.wind-top','.wind-left'].forEach((selector, seat) => {
     const pid = order[(ownSeat + seat) % 4];
     const el = document.querySelector(selector);
-    el.textContent = WIND_LABELS[door?.[pid]] ?? '';
+    el.textContent = (!state.waiting && WIND_LABELS[state.seat_winds?.[pid]]) || '';
     el.classList.toggle('active', !state.done && state.phase !== 'REACTION' && pid === state.actor);
   });
   document.querySelector('.compass').setAttribute('aria-label',
@@ -849,9 +849,9 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
     card.setAttribute('data-wind', snapshot.seat_winds[pid]);
     const header = document.createElement('div'); header.className = 'result-player-heading';
     const name = escapeHtml(playerNames[pid]);
-    // Winds on screen are always this hand's door winds; the colour stays with the player.
-    const wind = WIND_LABELS[door?.[pid]] ?? '';
-    header.innerHTML = `<div class="result-identity"><span class="result-wind"${wind ? ` aria-label="本局門風${wind}"` : ''}>${wind}</span><div class="result-person"><div class="result-name-line"><strong title="${name}">${name}</strong>${pid === 0 ? '<span class="result-self">你</span>' : ''}</div><span class="result-status">${snapshot.dealer === pid ? '<span class="dealer">莊家</span>' : ''}${pid === winner ? '<span class="result-badge">胡牌</span>' : ''}${pid === result.payer ? '<span class="result-payer">放槍</span>' : ''}</span></div></div>`;
+    // The large wind is the fixed seat, as on the table; this hand's door wind scores, so it is spelled out.
+    const wind = WIND_LABELS[snapshot.seat_winds[pid]] ?? '', doorWind = WIND_LABELS[door?.[pid]];
+    header.innerHTML = `<div class="result-identity"><span class="result-wind"${wind ? ` aria-label="座位${wind}"` : ''}>${wind}</span><div class="result-person"><div class="result-name-line"><strong title="${name}">${name}</strong>${pid === 0 ? '<span class="result-self">你</span>' : ''}</div><span class="result-status">${snapshot.dealer === pid ? '<span class="dealer">莊家</span>' : ''}${doorWind ? `<span class="result-door">門風${doorWind}</span>` : ''}${pid === winner ? '<span class="result-badge">胡牌</span>' : ''}${pid === result.payer ? '<span class="result-payer">放槍</span>' : ''}</span></div></div>`;
     const points = document.createElement('div'); points.className = 'result-points';
     for (const [label, value] of [['本局', result.payments[pid]], ['累積', snapshot.totals[pid]]]) {
       const amount = document.createElement('span');
@@ -1315,7 +1315,7 @@ async function showHistory(openSessionId = null, opener = $('hand-history')) {
       try { await request('/api/state'); currentReady = true; } catch {}
     }
     openSessionId ??= sessions[0]?.id;
-    modal('對局紀錄', '<details class="session-help"><summary aria-label="對局與統計說明" title="對局與統計說明"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg></summary><div><ul><li>單人與多人牌桌各自記錄對局；能否接續依目前座位與牌桌狀態決定。</li><li>首局未完也會保存原牌；完成第一局後正式成立。多人桌須開始對局後才會出現在紀錄。</li><li>和牌包含自摸；各項比率以已結算局數為分母，含流局。</li><li>分數與統計按座位累計，包含中途接替該座位的玩家；配色依最新保存門風。</li><li>僅自己參與過且引擎相容的已完成局可查看暗牌結算與重播。</li></ul></div></details><div id="session-list" role="region" aria-label="對局清單" tabindex="0"></div>', 'session-dialog', false);
+    modal('對局紀錄', '<details class="session-help"><summary aria-label="對局與統計說明" title="對局與統計說明"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg></summary><div><ul><li>單人與多人牌桌各自記錄對局；能否接續依目前座位與牌桌狀態決定。</li><li>首局未完也會保存原牌；完成第一局後正式成立。多人桌須開始對局後才會出現在紀錄。</li><li>和牌包含自摸；各項比率以已結算局數為分母，含流局。</li><li>分數與統計按座位累計，包含中途接替該座位的玩家；配色依最新保存的座位風。</li><li>僅自己參與過且引擎相容的已完成局可查看暗牌結算與重播。</li></ul></div></details><div id="session-list" role="region" aria-label="對局清單" tabindex="0"></div>', 'session-dialog', false);
     const sessionList = $('session-list');
     sessionList.onscroll = refreshSessionHeaders;
     if (!sessions.length) sessionList.textContent = '尚無對局紀錄，開始對局後會自動保存。';
@@ -1545,7 +1545,7 @@ function renderReplayControls() {
   $('replay-speed').disabled = loading;
   for (const [i,wind] of ['E','S','W','N'].entries()) {
     const button = $(`replay-view-${wind}`);
-    const seat = (doorWinds(snapshot) ?? snapshot.seat_winds).indexOf(wind);
+    const seat = snapshot.seat_winds.indexOf(wind);
     const viewer = (snapshot.replay_viewer + seat) % 4;
     button.dataset.viewer = viewer;
     button.disabled = loading;
@@ -1850,7 +1850,7 @@ function setTableUrl({table, room} = {}) {
 
 const tableReady = (async () => {
   try {
-    const { MahjongTableView } = await import('./table3d.js?v=wide-40');
+    const { MahjongTableView } = await import('./table3d.js?v=wide-41');
     tableView = new MahjongTableView(document.querySelector('.table'), undefined, tileFont);
     tableView.onProject = syncProjection;
     tableView.renderer.shadowMap.enabled = !compact;

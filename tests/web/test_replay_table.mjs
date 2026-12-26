@@ -211,11 +211,15 @@ test('wind buttons map physical winds to the recorded seat, including rotated se
   assert.equal(nodes['replay-view-S'].dataset.viewer,0);
   assert.equal(nodes['replay-view-W'].dataset.viewer,1);
   assert.equal(nodes['replay-view-E']['aria-pressed'],'false');
-  // With a known opener the buttons use the same door winds as the table.
-  Object.assign(frames[0].state,{seating_order:[0,1,2,3],opener:2});
-  ctx.renderReplayControls();
-  assert.equal(nodes['replay-view-E'].dataset.viewer,0);
-  assert.equal(nodes['replay-view-W']['aria-pressed'],'true');
+  // The opener changes every hand; a button keeps pointing at the same person.
+  const winds=['N','E','S','W'], people=[2,3,0,1];
+  for (const viewer of [0,1,2,3]) {
+    const seen=people.map((_,seat)=>winds[people.indexOf((viewer+seat)%4)]);
+    Object.assign(frames[0].state,{replay_viewer:viewer,seat_winds:seen,seating_order:[0,1,2,3],opener:2});
+    ctx.renderReplayControls();
+    assert.deepEqual(winds.map(wind=>nodes[`replay-view-${wind}`].dataset.viewer),people);
+    assert.equal(nodes[`replay-view-${seen[0]}`]['aria-pressed'],'true');
+  }
 });
 
 test('replay keeps the hand description accessible while locking game controls',()=>{
