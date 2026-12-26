@@ -4,9 +4,19 @@ from __future__ import annotations
 from copy import deepcopy
 
 from domain.gameplay.game_env import Mahjong16Env
-from domain.gameplay.recording import _turn_action, replay_hand
+from domain.gameplay.recording import replay_hand
 
 SOURCES = ('human', 'bot', 'auto_pass', 'auto_ting', 'unknown')
+# The fields that tell apart two actions of one type; the engine ignores any others.
+CHOICE_FIELDS = {'DISCARD': ('tile', 'from'), 'TING': ('tile', 'from'), 'CHI': ('use',),
+                 'ANGANG': ('tile',), 'KAKAN': ('tile',)}
+
+
+def _choice(action: dict) -> tuple:
+    """Reduce an action to what the engine reads; a discard without `from` is from the hand."""
+    kind = action['type']
+    return (kind, *(action.get(field, 'hand') if field == 'from' else action[field]
+                    for field in CHOICE_FIELDS.get(kind, ())))
 
 
 def player_observation(env: Mahjong16Env, pid: int) -> dict:
@@ -72,11 +82,10 @@ def decision_samples(document: dict, *, source: str = 'human',
         if source == 'all' or source == context['source']:
             pid = step['pid']
             observation = player_observation(env, pid)
-            # The recorder accepts historical TURN defaults and ignores TING.waits.
-            # Export the trusted legal candidate, never arbitrary submitted waits.
+            # Export the trusted legal candidate, never other fields that were submitted.
+            chosen = _choice(step['action'])
             action = next(candidate for candidate in observation['legal_actions']
-                          if (_turn_action(candidate) == _turn_action(step['action'])
-                              if env.phase == 'TURN' else candidate == step['action']))
+                          if _choice(candidate) == chosen)
             samples.append({
                 'dataset_version': 1, 'hand_id': document['hand_id'],
                 'rules_version': document['rules_version'],

@@ -5,10 +5,12 @@ import json
 
 import pytest
 
+from app.episode import observation
 from app.hand_store import HandStore, stored_hand
 from app import replay
 from app.training_export import decision_samples, player_observation
 from app.web import WebTable
+from bots.greedy import GreedyBotStrategy
 from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import HandRecorder
 from domain.rules.ruleset import Ruleset
@@ -87,6 +89,25 @@ def test_ting_action_uses_verified_legal_label_not_untrusted_waits(monkeypatch):
     rows = decision_samples(recorder.document(), source='all', include_incomplete=True)
     assert rows[0]['action'] == expected
     assert 'SECRET' not in json.dumps(rows)
+
+
+@pytest.mark.parametrize('seed, kinds', [
+    (0, {'DISCARD', 'TING', 'KAKAN', 'PASS', 'CHI', 'PONG', 'HU'}),  # wins off a discard
+    (22, {'DISCARD', 'TING', 'ANGANG', 'PASS', 'CHI', 'PONG', 'HU'}),  # wins by self-draw
+])
+def test_fields_the_engine_ignores_do_not_break_the_export(seed, kinds):
+    bot, recorder = GreedyBotStrategy(), HandRecorder()
+    env = Mahjong16Env(Ruleset(), seed=seed, recorder=recorder)
+    env.reset()
+    expected = []
+    while not env.done:
+        kong = [a for a in env.legal_actions() if a['type'] in ('ANGANG', 'KAKAN')]
+        action = kong[0] if kong else bot.choose(observation(env, env.actor()))
+        expected.append(action)
+        env.step({**action, 'source': 'RON', 'note': 'extra'})
+    rows = decision_samples(recorder.document(), source='all')
+    assert [row['action'] for row in rows] == expected
+    assert {action['type'] for action in expected} == kinds
 
 
 def test_recorded_concealed_kong_is_visible_only_to_owner(monkeypatch):
