@@ -6,8 +6,8 @@ import { TILE_FONTS, DEFAULT_TILE_FONT, validTileFont, tileAsset } from './tile-
 import { loadTileImage } from './tile-images.mjs';
 import { randomPlayerName } from './player-names.mjs?v=selected-names-8';
 import { renderScoreChart } from './session-chart.mjs?v=session-reveal-1';
-import { meldCuePosition } from './meld-cue.mjs?v=right-top-1';
-import { doorWinds } from './door-wind.mjs?v=opener-1';
+import { meldCuePosition } from './meld-cue.mjs?v=below-1';
+import { WIND_LABELS, doorWinds, roundName, tableLabel } from './door-wind.mjs?v=compass-3';
 
 // shortcut: carries settings saved before the rename; drop once returning players have loaded it.
 try {
@@ -28,18 +28,9 @@ document.addEventListener('keydown', event => {
 document.addEventListener('pointerdown', () => {
   document.documentElement.classList.remove('keyboard-navigation');
 }, true);
-function syncControlsSide() {
-  // Safari's legacy value preserves the physical rotation direction on iPhone.
-  const angle=typeof window.orientation==='number'?window.orientation:
-    window.screen?.orientation?.angle;
-  document.documentElement.dataset.controlsSide=
-    ((angle%360)+360)%360===270?'left':'right';
-}
-syncControlsSide();
-const updateControlsSide=()=>{syncControlsSide();tableView?.resize();};
-window.addEventListener('orientationchange',updateControlsSide);
-window.addEventListener('resize',updateControlsSide);
-window.screen?.orientation?.addEventListener('change',updateControlsSide);
+const resizeTable = () => tableView?.resize();
+window.addEventListener('orientationchange', resizeTable);
+window.addEventListener('resize', resizeTable);
 
 let playerName = localStorage.getItem('mahjong16-player-name') || '';
 let names = [playerName || '玩家', '陳予安', '林小滿', '周子墨'];
@@ -69,8 +60,28 @@ try {
   const saved = JSON.parse(localStorage.getItem('mahjong16-sort-order'));
   if (validOrder(saved)) sortOrder = saved;
 } catch {} // Ignore invalid saved preferences and use the default order.
-let audio, tableView;
+let audio, tableView, roomOffline = false;
 let roomMode = false, pollGeneration = 0;
+// On a quick double tap Safari zooms the page or drops a tap, even with touch-action set.
+// The table therefore turns each short tap into a click itself; other gestures stay native.
+// A tap counts only when it ends on the control where it began.
+let tableTap = null;
+const tapControl = element => element?.closest('button,a,summary') ?? null;
+document.addEventListener('touchstart', event => {
+  const touch = event.touches[0];
+  tableTap = event.touches.length === 1 && event.target.closest('.table')
+    && !event.target.closest('input,select')
+    ? {time:event.timeStamp, x:touch.clientX, y:touch.clientY, control:tapControl(event.target)} : null;
+}, {passive:true});
+document.addEventListener('touchend', event => {
+  const start = tableTap, touch = event.changedTouches[0];
+  tableTap = null;
+  if (!start || !event.cancelable || event.timeStamp - start.time > 500
+      || Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 12) return;
+  event.preventDefault();
+  const target = document.elementFromPoint(touch.clientX, touch.clientY), control = tapControl(target);
+  if (control === start.control) (control || document.querySelector('.table')).click();
+}, {passive:false});
 document.addEventListener('contextmenu', event => {
   if (event.target.closest('.tile-hit,.tile,.table-canvas,.sort-group')) event.preventDefault();
 });
@@ -216,6 +227,37 @@ function renderHand() {
     ? {tingCandidates:state.legal_actions.filter(action => action.type === 'TING')}
     : selected, sortOrder);
 }
+function closeTableMenu() {
+  $('table-menu').setAttribute('aria-expanded', 'false');
+  $('table-menu').closest('.header-right').classList.remove('menu-open');
+}
+$('table-menu').onclick = () => {
+  const open = $('table-menu').getAttribute('aria-expanded') !== 'true';
+  $('table-menu').setAttribute('aria-expanded', String(open));
+  $('table-menu').closest('.header-right').classList.toggle('menu-open', open);
+};
+// Dialogs return focus to the control that opened them, so hand it to the menu button first.
+$('table-menu').closest('.header-right').addEventListener('click', () => {
+  if ($('table-menu').getAttribute('aria-expanded') === 'true') $('table-menu').focus();
+}, true);
+document.addEventListener('click', event => {
+  if (!event.target.closest('#table-menu')) closeTableMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || $('table-menu').getAttribute('aria-expanded') !== 'true') return;
+  closeTableMenu(); $('table-menu').focus();
+});
+// Phones start with the hint folded into its light bulb.
+if (matchMedia('(max-width:950px), (pointer:coarse) and (max-height:600px)').matches) $('ting-panel').open = false;
+const installed = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches
+  || navigator.standalone === true;
+$('fullscreen').hidden = installed || !document.fullscreenEnabled;
+$('fullscreen').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen({navigationUI:'hide'});
+  } catch { toast('這個瀏覽器無法切換全螢幕。'); }
+};
 function syncProjection(view) {
   const state = displayedState();
   if (!state) return;
@@ -242,6 +284,7 @@ function syncProjection(view) {
     if (hand.children[position] !== button) hand.insertBefore(button, hand.children[position] || null);
   });
   for (const button of existing.values()) button.remove();
+  if (view.phone) { placePhoneOverlays(view, state); positionMeldCue(); return; }
   const actionBar = document.querySelector('.action-bar');
   const actionY = view.project([0,.5,9.4]).y;
   document.querySelector('.my-heading').style.bottom =
@@ -249,8 +292,9 @@ function syncProjection(view) {
   actionBar.style.top = `${actionY}px`;
   $('ting-panel').style.top = `${actionY}px`;
   $('ting-panel').style.setProperty('--ting-max-height',
-    `${Math.max(0, (actionY-(view.safeFrame?view.safeFrame.top+38:12))/(view.zoom || 1))}px`);
+    `${Math.max(0, (actionY-12)/(view.zoom || 1))}px`);
   const panel = $('ting-panel');
+  document.querySelector('.my-heading').style.left = '';
   actionBar.style.right = panel.hidden ? '' :
     `${parseFloat(getComputedStyle(panel).right)+panel.offsetWidth*(view.zoom || 1)+12}px`;
   const positions = {2:[0,2.5,-10.3],3:[-12.2,2.2,-3.1],1:[12.2,2.2,-3.1]};
@@ -258,16 +302,48 @@ function syncProjection(view) {
   for (const pid of [1,2,3]) {
     const seat = (order.indexOf(pid) - order.indexOf(0) + 4) % 4;
     const p=view.project(positions[seat]); const el=$(`seat-${pid}`);
-    const halfWidth=el.offsetWidth*(view.zoom || 1)/2;
     const halfHeight=el.offsetHeight*(view.zoom || 1)/2;
-    const frame=view.safeFrame;
-    const controlsLeft=document.documentElement.dataset.controlsSide==='left';
-    el.style.left=`${frame?Math.max(frame.left+(controlsLeft?52:0)+halfWidth,
-      Math.min(p.x,frame.right-(controlsLeft?0:52)-halfWidth)):p.x}px`;
-    el.style.top=`${frame?Math.max(frame.top+halfHeight,
-      Math.min(p.y,frame.bottom-halfHeight)):Math.max(p.y,halfHeight+8)}px`;
+    el.style.left=`${p.x}px`;
+    el.style.top=`${Math.max(p.y,halfHeight+8)}px`;
   }
   positionMeldCue();
+}
+// Phones line the names up along the top edge and keep every control just above the hand.
+function placePhoneOverlays(view, state) {
+  const {frame, layout:{side:row}} = view.phone, gap = 6 * frame.scale, top = view.safeFrame.top;
+  const table = document.querySelector('.table').getBoundingClientRect();
+  const order = state.seating_order;
+  const seats = {};
+  for (const pid of [1,2,3]) {
+    seats[(order.indexOf(pid) - order.indexOf(0) + 4) % 4] = $(`seat-${pid}`);
+  }
+  const width = el => el.offsetWidth * frame.scale;
+  const brand = document.querySelector('.table-toolbar .brand').getBoundingClientRect();
+  // The side names take the ends of the top edge; the opposite name sits left of its tiles.
+  const x = (at, z) => view.project([at, .8, z]).x;
+  const left = Math.max(frame.left, brand.right - table.left) + gap;
+  const menu = $('table-menu').getBoundingClientRect().left - table.left;
+  const right = menu - gap;
+  const opposite = left + width(seats[3]) + gap;
+  for (const [seat, start] of [[3,left], [2,opposite], [1,right - width(seats[1])]]) {
+    seats[seat].style.left = `${start}px`; seats[seat].style.top = `${top}px`;
+  }
+  const actionBar = document.querySelector('.action-bar'), panel = $('ting-panel');
+  // The own name leaves the corner to the melds on the left. Buttons and the hint keep their
+  // places at the lower right and may cover tiles.
+  const heading = document.querySelector('.my-heading');
+  const headingLeft = state.room && !state.room.started ? frame.left
+    : Math.max(frame.left, x(.65 - row.x, row.near) + gap);
+  heading.style.bottom = `${view.height - frame.handTop + 6}px`;
+  heading.style.left = `${headingLeft}px`;
+  const bandLeft = headingLeft + width($('me')) + gap;
+  actionBar.style.top = `${frame.handTop - 10}px`;
+  actionBar.style.setProperty('--band-left', `${bandLeft}px`);
+  panel.style.top = actionBar.style.top;
+  actionBar.style.right = panel.hidden ? '' : `${view.width - frame.right + width(panel) + 7 * frame.scale}px`;
+  panel.style.setProperty('--ting-max-width', `${(frame.right - headingLeft) / frame.scale}px`);
+  panel.style.setProperty('--ting-max-height',
+    `${Math.max(0, (frame.handTop - 10 - top - 44) / frame.scale - 56)}px`);
 }
 let meldCueTimer;
 function positionMeldCue() {
@@ -283,7 +359,7 @@ function positionMeldCue() {
   const position = meldCuePosition(
     {left:card.left-table.left, top:card.top-table.top, width:card.width, height:card.height},
     {width:cue.offsetWidth, height:cue.offsetHeight},
-    frame || {left:8, top:8, right:table.width-8, bottom:table.height-8}, seat);
+    frame || {left:8, top:8, right:table.width-8, bottom:table.height-8}, seat, Boolean(tableView?.phone));
   cue.style.left = `${position.left}px`;
   cue.style.top = `${position.top}px`;
 }
@@ -435,6 +511,10 @@ function renderActions(){
     if (state.room.host) {
       const start = actionButton('開始對局', null, true);
       start.onclick = () => roomCommand('/api/room/start'); target.append(start);
+      // Phones keep the invitation inside the menu, so the waiting room repeats it here.
+      const invite = actionButton('邀請朋友', null);
+      invite.className = 'phone-invite'; invite.onclick = () => $('multiplayer').click();
+      target.append(invite);
     }
     return;
   }
@@ -478,36 +558,43 @@ function renderActions(){
   }
   renderWinPass(target);
 }
-function uniqueTingOptions(options) {
-  const seen = new Set();
-  return options.filter(option => {
-    const waits = option.waits.map(wait => `${wait.tile}:${wait.unseen}`).sort().join(',');
-    const key = `${option.tile ?? ''}|${waits}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  }).map(option => ({...option, waits:[...option.waits].sort((a,b)=>a.tile-b.tile)}))
-    .sort((a,b)=>(a.tile ?? -1)-(b.tile ?? -1));
+// Discards that leave the same waits share one group, listed once.
+function groupTingOptions(options) {
+  const groups = new Map();
+  for (const {tile: discard, waits} of options) {
+    const sorted = [...waits].sort((a, b) => a.tile - b.tile);
+    const key = sorted.map(wait => `${wait.tile}:${wait.unseen}`).join(',');
+    if (!groups.has(key)) groups.set(key, {tiles: [], waits: sorted});
+    const {tiles} = groups.get(key);
+    if (discard !== undefined && !tiles.includes(discard)) tiles.push(discard);
+  }
+  for (const group of groups.values()) group.tiles.sort((a, b) => a - b);
+  return [...groups.values()].sort((a, b) => (a.tiles[0] ?? -1) - (b.tiles[0] ?? -1));
 }
 function renderTing() {
   const state = displayedState();
   const target = $('ting-panel');
   target.replaceChildren();
-  const options = uniqueTingOptions(state.ting_options.length
+  const options = groupTingOptions(state.ting_options.length
     ? state.ting_options : state.ting_waits.length ? [{waits:state.ting_waits}] : []);
   target.hidden = !hints || Boolean(replay) || !options.length || state.done || Boolean(state.room && !state.room.started);
   if (target.hidden) return;
   const header = document.createElement('summary'); header.className = 'ting-heading';
+  header.setAttribute('aria-label', '聽牌提示');
   const label = document.createElement('span'); label.textContent = '聽牌提示';
   header.title = '數字是未見牌數，包含對手手牌及殘牌，不代表牌牆可摸張數。';
-  header.append(label); target.append(header);
+  // Phones show only this light bulb: tap it to open the hint and again to fold it.
+  const bulb = document.createElement('span'); bulb.className = 'hint-bulb';
+  bulb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5h6M10 20.5h4M8.6 14.5a6 6 0 1 1 6.8 0c-.5.4-.9 1-.9 1.7V17h-5v-.8c0-.7-.4-1.3-.9-1.7z"/></svg>';
+  header.append(label, bulb); target.append(header);
   const body = document.createElement('div'); body.className = 'ting-body';
   body.tabIndex = 0; body.setAttribute('role', 'region');
   body.setAttribute('aria-label', '聽牌選項'); target.append(body);
   for (const option of options) {
     const row = document.createElement('div'); row.className = 'ting-row';
-    if (option.tile !== undefined) {
-      row.append(tile(option.tile, true));
+    if (option.tiles.length) {
+      const discards = document.createElement('div'); discards.className = 'ting-discards';
+      discards.append(...option.tiles.map(discard => tile(discard, true))); row.append(discards);
       const arrow = document.createElement('span'); arrow.className = 'ting-arrow';
       arrow.textContent = '→'; row.append(arrow);
     }
@@ -534,30 +621,35 @@ function render(){
   const waiting = state.waiting || (state.room && !state.room.started);
   const humans = state.room ? state.room.members.filter(member => member.human).length : 1;
   $('hand').closest('.table').classList.toggle('pregame', Boolean(state.waiting && !state.room));
+  $('hand').closest('.table').classList.toggle('room-waiting', Boolean(state.room && !state.room.started));
   setTableStatus(waiting && !state.room ? '' : waiting ? `等待開局 · 已有 ${humans} 位玩家\n${state.room.host
     ? '邀請朋友加入後，按「開始對局」。空位由電腦補上。' : '等待房主開始對局。'}` : '');
   names = replay ? state.replay_names : state.room ? state.room.members.map(member => member.name)
     : [state.player_name || playerName || '玩家', '陳予安', '林小滿', '周子墨'];
   if (!replay) rememberPlayerName(names[0]);
-  $('connection-status').textContent = replay ? '牌局重播 · 唯讀' : state.room ? `房間 ${state.room.code}` : '';
+  $('connection-status').textContent = replay ? '牌局重播 · 唯讀' : roomOffline ? RECONNECTING : state.room ? `房間 ${state.room.code}` : '';
   $('connection-status').parentElement.hidden = !replay && !state.room;
+  $('connection-status').parentElement.classList.toggle('is-offline', roomOffline && !replay);
   $('new-game').textContent = state.room ? '離開房間' : '↻　重新開桌';
   $('new-game').disabled = Boolean(replay) || busy || (!state.room && !state.done);
   $('new-game').title = state.room || state.done ? '' : '胡牌或流局後才能開新對局';
   $('remaining').textContent=state.remaining;
   $('round').textContent=state.waiting ? '等待開局' : `第 ${state.round} 局`;
-  $('round-wind').textContent=`${winds[['E','S','W','N'].indexOf(state.quan_feng)]}風圈`;
+  $('round-wind').textContent=roundName(state);
   $('jang').textContent = Number.isInteger(state.jang_count) ? `第 ${state.jang_count + 1} 將` : '將數未記錄';
-  const order = state.seating_order, ownSeat = order.indexOf(0);
+  // Phones have no room for these on the table: the menu lists them.
+  document.querySelector('.header-right').dataset.progress = state.waiting ? ''
+    : [roundName(state), $('round').textContent, Number.isInteger(state.jang_count) && $('jang').textContent].filter(Boolean).join(' · ');
+  const order = state.seating_order, ownSeat = order.indexOf(0), door = doorWinds(state);
   ['.wind-bottom','.wind-right','.wind-top','.wind-left'].forEach((selector, seat) => {
     const pid = order[(ownSeat + seat) % 4];
     const el = document.querySelector(selector);
-    el.textContent = winds[['E','S','W','N'].indexOf(state.seat_winds[pid])] ?? '';
+    el.textContent = WIND_LABELS[door?.[pid]] ?? '';
     el.classList.toggle('active', !state.done && state.phase !== 'REACTION' && pid === state.actor);
   });
   document.querySelector('.compass').setAttribute('aria-label',
-    waiting ? state.room ? '等待朋友入座' : '等待開局' :
-      `${$('round-wind').textContent}；剩餘 ${state.remaining} 張；${doorWinds(state) ? `${winds[['E','S','W','N'].indexOf(state.seat_winds[state.opener])]}家開門；` : ''}${state.done ? '本局結束' : state.phase === 'REACTION' || state.actor === null ? '等待回應' : `輪到${winds[['E','S','W','N'].indexOf(state.seat_winds[state.actor])]}家`}`);
+    waiting ? state.room ? '等待朋友入座' : '等待開局'
+      : tableLabel(state, pid => pid === 0 && !replay ? '你' : names[pid]));
   for (const pid of [1,2,3]) $(`seat-${pid}`).replaceChildren(person(pid));
   $('me').replaceChildren(person(0));
   $('flowers').replaceChildren();
@@ -748,7 +840,7 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
   const seats = [...snapshot.seating_order];
   const start = winner === null ? 0 : seats.indexOf(winner);
   const order = [...seats.slice(start), ...seats.slice(0, start)];
-  modal(winner === null ? title : `${playerNames[winner]} ${title}`, `<p class="result-caption">第 ${snapshot.round} 局 · ${winner === null ? '本局無輸贏' : `底 ${result.base_points} · 每台 ${result.tai_points}`}</p><div id="result-players" role="region" aria-label="四家結算" tabindex="0"></div><div class="result-actions"><button class="modal-primary" id="result-new">下一局　→</button></div>`, 'result-dialog');
+  modal(winner === null ? title : `${playerNames[winner]} ${title}`, `<p class="result-caption">第 ${snapshot.round} 局 · ${winner === null ? '本局無輸贏' : `底 ${result.base_points} · 每台 ${result.tai_points}`}</p><div id="result-summary" role="group" aria-label="四家輸贏"></div><div id="result-players" role="region" aria-label="四家結算" tabindex="0"></div><div class="result-actions"><button class="modal-primary" id="result-new">下一局　→</button></div>`, 'result-dialog');
   const door = doorWinds(snapshot);
   for (const pid of order) {
     const player = snapshot.final_hands?.[pid];
@@ -757,8 +849,9 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
     card.setAttribute('data-wind', snapshot.seat_winds[pid]);
     const header = document.createElement('div'); header.className = 'result-player-heading';
     const name = escapeHtml(playerNames[pid]);
-    const wind = winds[['E','S','W','N'].indexOf(snapshot.seat_winds[pid])];
-    header.innerHTML = `<div class="result-identity"><span class="result-wind" aria-label="${wind}家">${wind}</span><div class="result-person"><div class="result-name-line"><strong title="${name}">${name}</strong>${pid === 0 ? '<span class="result-self">你</span>' : ''}</div><span class="result-status">${door ? `<span class="result-door" aria-label="本局門風${winds[['E','S','W','N'].indexOf(door[pid])]}">門風 ${winds[['E','S','W','N'].indexOf(door[pid])]}</span>` : ''}${snapshot.dealer === pid ? '<span class="dealer">莊家</span>' : ''}${pid === winner ? '<span class="result-badge">胡牌</span>' : ''}${pid === result.payer ? '<span class="result-payer">放槍</span>' : ''}</span></div></div>`;
+    // Winds on screen are always this hand's door winds; the colour stays with the player.
+    const wind = WIND_LABELS[door?.[pid]] ?? '';
+    header.innerHTML = `<div class="result-identity"><span class="result-wind"${wind ? ` aria-label="本局門風${wind}"` : ''}>${wind}</span><div class="result-person"><div class="result-name-line"><strong title="${name}">${name}</strong>${pid === 0 ? '<span class="result-self">你</span>' : ''}</div><span class="result-status">${snapshot.dealer === pid ? '<span class="dealer">莊家</span>' : ''}${pid === winner ? '<span class="result-badge">胡牌</span>' : ''}${pid === result.payer ? '<span class="result-payer">放槍</span>' : ''}</span></div></div>`;
     const points = document.createElement('div'); points.className = 'result-points';
     for (const [label, value] of [['本局', result.payments[pid]], ['累積', snapshot.totals[pid]]]) {
       const amount = document.createElement('span');
@@ -769,6 +862,13 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
       amount.append(caption, number); points.append(amount);
     }
     header.append(points); card.append(header);
+    const total = document.createElement('div');
+    total.className = `result-total${pid === winner ? ' result-winner' : ''}`;
+    total.setAttribute('data-wind', snapshot.seat_winds[pid]);
+    const notes = [pid === 0 && '你', pid === winner && '胡牌', pid === result.payer && '放槍'].filter(Boolean);
+    const net = result.payments[pid];
+    total.innerHTML = `<span class="result-total-name"><b>${name}</b>${notes.length ? `<i>${notes.join('・')}</i>` : ''}</span><strong class="${net > 0 ? 'points-positive' : net < 0 ? 'points-negative' : ''}">${net > 0 ? '+' : ''}${net}</strong><small>累積 ${snapshot.totals[pid]}</small>`;
+    $('result-summary').append(total);
     const tiles = document.createElement('div'); tiles.className = 'result-tiles';
     const handRun = document.createElement('div'); handRun.className = 'result-hand-run';
     const melds = player?.melds ?? snapshot.players[pid].melds.filter(m => m.tiles.every(id => id !== null));
@@ -1445,7 +1545,7 @@ function renderReplayControls() {
   $('replay-speed').disabled = loading;
   for (const [i,wind] of ['E','S','W','N'].entries()) {
     const button = $(`replay-view-${wind}`);
-    const seat = snapshot.seat_winds.indexOf(wind);
+    const seat = (doorWinds(snapshot) ?? snapshot.seat_winds).indexOf(wind);
     const viewer = (snapshot.replay_viewer + seat) % 4;
     button.dataset.viewer = viewer;
     button.disabled = loading;
@@ -1494,6 +1594,7 @@ function toggleReplay() {
 }
 function lockReplaySurface(locked) {
   document.body.classList.toggle('replaying', locked);
+  tableView?.resize();
   for (const node of document.querySelectorAll('.table-toolbar,.table-canvas,#ting-panel')) {
     node.inert = locked;
   }
@@ -1580,20 +1681,23 @@ async function exitReplay() {
   }
 }
 function acceptRoom(result) {
-  roomMode = true; state = result; selected = null;
+  roomMode = true; state = result; selected = null; roomOffline = false;
   tingPassed = false; tingMode = false;
   rememberPlayerName(result.room.members[0].name);
   setTableUrl({room:result.room.code});
   const generation = ++pollGeneration;
   pollRoom(generation);
 }
+const RECONNECTING = '重新連線中…';
 async function pollRoom(generation) {
   while (roomMode && generation === pollGeneration) {
     if (busy) { await new Promise(resolve => setTimeout(resolve, 100)); continue; }
     try {
-      const path = `/api/room/state?after=${state.version}`;
+      // After a dropped connection, ask for the current state instead of waiting for a change.
+      const path = `/api/room/state?after=${roomOffline ? -1 : state.version}`;
       const result = await request(state.room ? `${path}&room=${state.room.code}` : path);
       if (generation !== pollGeneration || !roomMode) return;
+      if (roomOffline) { roomOffline = false; if (state && !replay) render(); }
       if (!busy && result.version >= state.version) {
         const old = state; state = result;
         if (replay) continue;
@@ -1623,8 +1727,7 @@ async function pollRoom(generation) {
         if (replay) { roomMode = false; ++pollGeneration; continue; }
         location.replace('/'); return;
       }
-      $('connection-status').textContent = '重新連線中…';
-      $('connection-status').parentElement.hidden = false;
+      if (!roomOffline) { roomOffline = true; if (!replay) render(); }
       await new Promise(resolve => setTimeout(resolve, 2000));
     }
   }
@@ -1747,7 +1850,7 @@ function setTableUrl({table, room} = {}) {
 
 const tableReady = (async () => {
   try {
-    const { MahjongTableView } = await import('./table3d.js?v=opener-4');
+    const { MahjongTableView } = await import('./table3d.js?v=wide-40');
     tableView = new MahjongTableView(document.querySelector('.table'), undefined, tileFont);
     tableView.onProject = syncProjection;
     tableView.renderer.shadowMap.enabled = !compact;
@@ -1800,6 +1903,13 @@ async function openCurrentRoom(code) {
   render();
   if (state.done) showResult();
 }
+
+const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
+$('home-install').hidden = !isIPhone || installed
+  || localStorage.getItem('mahjong16-install-tip') === 'hidden';
+$('home-install-close').onclick = () => {
+  localStorage.setItem('mahjong16-install-tip', 'hidden'); $('home-install').hidden = true;
+};
 
 async function showHome(message = '', entry = null) {
   setTableStatus('');

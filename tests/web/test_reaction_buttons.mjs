@@ -172,7 +172,7 @@ test('ting offers pass immediately and stays dismissed until the next turn', () 
     perform:a => sent.push(a), renderHand() {},
   });
   vm.runInContext(source.slice(source.indexOf('function actionButton('),
-    source.indexOf('function uniqueTingOptions(')), ctx);
+    source.indexOf('function groupTingOptions(')), ctx);
   for (const raiseFirst of [false, true]) {
     ctx.tingPassed = false;
     ctx.renderActions();
@@ -244,7 +244,7 @@ test('ting declares a selected or sole tile kind and otherwise offers candidates
       renderHand() {},perform:a=>sent.push(a),
     });
     vm.runInContext(source.slice(source.indexOf('function actionButton('),
-      source.indexOf('function uniqueTingOptions(')),ctx);
+      source.indexOf('function groupTingOptions(')),ctx);
     vm.runInContext(source.slice(source.indexOf('function selectHandTile('),
       source.indexOf('function setTileFace(')),ctx);
     if (selection) ctx.selectHandTile({type:'DISCARD',...selection});
@@ -274,7 +274,7 @@ test('submitting a chi choice never restores unchosen reactions before acknowled
     render() { ctx.renderActions(); renders.push(target.dataset.submitted); },
     showResult() {},
   });
-  vm.runInContext(source.slice(source.indexOf('function actionButton('),source.indexOf('function uniqueTingOptions(')),ctx);
+  vm.runInContext(source.slice(source.indexOf('function actionButton('),source.indexOf('function groupTingOptions(')),ctx);
   vm.runInContext(source.slice(source.indexOf('async function perform('),source.indexOf('async function newGame(')),ctx);
   ctx.renderActions(); buttons[0].onclick();
   const request=ctx.perform(high);
@@ -389,7 +389,7 @@ test('a choice that lets a win go needs 過水, and 返回 takes the place of th
     request:async (path,move) => { if (move) sent.push(move.type); return ctx.state; },
   });
   vm.runInContext(handlers + source.slice(source.indexOf('function renderActions('),
-    source.indexOf('function uniqueTingOptions(')), ctx);
+    source.indexOf('function groupTingOptions(')), ctx);
   vm.runInContext(source.slice(source.indexOf('async function perform('),
     source.indexOf('async function newGame(')), ctx);
   const shown = () => target.children.map(button => button.textContent);

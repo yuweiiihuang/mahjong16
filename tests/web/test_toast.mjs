@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source = readFileSync(new URL('../../ui/web/app.js', import.meta.url), 'utf8');
 
-test('toast follows a right toolbar and stays onscreen with left phone controls', () => {
+test('toast follows the toolbar and stays onscreen', () => {
   for (const [toolbarRight,width,expectedRight] of [[653,95,14],[44,95,560],[44,360,295]]) {
     const nodes = {modal:{open:false},settings:{closest:()=>({getBoundingClientRect:()=>
       ({right:toolbarRight,bottom:160})})},toast:{style:{},offsetWidth:width,

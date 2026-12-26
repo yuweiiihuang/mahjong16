@@ -1,4 +1,4 @@
-/* Colour tokens: --felt-* sit on the 3D table; --paper, --ink, --text-* and --line-* are for dialogs. table3d.js canvas colours mirror --wind-* and --felt.
+/* Colour tokens: --felt-* sit on the 3D table; --paper, --ink, --text-* and --line-* are for dialogs. table3d.js canvas colours mirror --felt.
    Fonts: --font-ui (sans) for text and numbers, also read by the canvas compass; --font-display (serif) for brand, titles, winds.
    Type: --fs-* (rem) for interface text, so browser font settings apply. --plate-* (px) are nameplate sizes in
    table coordinates: the table scales them by --table-zoom, so keep their rendered size at or above ~10px on phones.
@@ -92,8 +92,8 @@ main{padding:22px 26px 10px;min-width:0}.table-top{display:flex;justify-content:
 
 #ting-panel{position:absolute;right:22px;z-index:4;transform:translateY(-100%);padding:9px 12px;background:color-mix(in srgb,var(--paper-soft) 70.2%,transparent);color:var(--accent);border:1px solid color-mix(in srgb,var(--felt-text) 60%,transparent);border-radius:10px;box-shadow:0 3px 8px color-mix(in srgb,var(--ink) 12.55%,transparent);max-width:260px}
 .ting-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;font-size:12px;color:var(--accent);cursor:pointer;list-style:none}.ting-heading::-webkit-details-marker{display:none}.ting-heading::after{content:'＋';font-size:16px;line-height:1}#ting-panel[open] .ting-heading{margin-bottom:5px}#ting-panel[open] .ting-heading::after{content:'−'}.ting-heading:focus-visible{outline:2px solid #8b7036;outline-offset:3px;border-radius:3px}
-.ting-row{display:flex;align-items:center;gap:9px;padding:5px 0}.ting-row+.ting-row{border-top:1px solid var(--line-soft)}.ting-row>.tile{background:var(--accent-soft);border-color:#94bba3}.ting-arrow{font-size:17px;color:#73927c}
-.wait-tiles{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.wait-tile{position:relative;display:flex}.wait-tile small{position:absolute;bottom:-2px;right:-3px;min-width:17px;height:17px;border-radius:9px;background:var(--accent);color:#fff;font:600 11px var(--font-ui);display:grid;place-items:center;border:1px solid var(--paper-soft)}
+.ting-row{display:flex;align-items:center;gap:9px;padding:5px 0}.ting-row+.ting-row{border-top:1px solid var(--line-soft)}.ting-discards{display:flex;flex-wrap:wrap;gap:3px}.ting-discards>.tile{background:var(--accent-soft);border-color:#94bba3}.ting-arrow{font-size:17px;color:#73927c}
+.wait-tiles{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.wait-tile{position:relative;display:flex}.wait-tile small{position:absolute;bottom:-2px;right:-3px;min-width:17px;height:17px;border-radius:9px;background:var(--accent);color:#fff;font:600 11px var(--font-ui);display:block;text-align:center;align-content:center;border:1px solid var(--paper-soft);line-height:1;text-box:trim-both cap alphabetic}
 #ting-panel{--ting-chrome:48px;max-height:var(--ting-max-height)}
 .ting-body{max-height:max(0px,calc(var(--ting-max-height,400px) - var(--ting-chrome)));overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 3px 0}
 .ting-body:focus-visible{outline:1px solid #8b7036;outline-offset:1px;border-radius:3px}
@@ -216,9 +216,8 @@ dialog{max-height:85dvh;overflow-y:auto}
 .result-status{display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-height:16px}
 .result-status:empty{display:none}
 .result-name-line{display:flex;align-items:center;gap:3px;min-width:0}
-.result-person :is(.result-self,.dealer,.result-badge,.result-payer,.result-door){display:inline-flex;align-items:center;justify-content:center;min-height:20px;margin:0;padding:2px 3px;border:0;border-radius:3px;font-size:var(--fs-sm);font-weight:500;line-height:1.2;white-space:nowrap;flex-shrink:0}
+.result-person :is(.result-self,.dealer,.result-badge,.result-payer){display:inline-flex;align-items:center;justify-content:center;min-height:20px;margin:0;padding:2px 3px;border:0;border-radius:3px;font-size:var(--fs-sm);font-weight:500;line-height:1.2;white-space:nowrap;flex-shrink:0}
 .result-self{background:var(--hover);color:var(--text-secondary)}
-.result-status .result-door{background:var(--hover);color:var(--text-secondary)}
 .result-status .dealer{background:var(--badge);color:#456243}
 .result-player>.result-tiles{grid-column:2;grid-row:1;min-width:0}
 .result-player>.result-scoring{grid-column:2/-1}
@@ -335,10 +334,6 @@ main{height:100%;padding:0}
   border-radius:7px;
   background:color-mix(in srgb,var(--felt-deep) 70.2%,transparent);
  }
- #ting-panel{right:calc(env(safe-area-inset-right,0px) + 56px)}
- .my-heading{left:calc(env(safe-area-inset-left,0px) + 10.8%)}
- :root[data-controls-side="left"] .table-toolbar{top:calc(env(safe-area-inset-top,0px) + 88px);left:calc(env(safe-area-inset-left,0px) + 12px);right:auto}
- :root[data-controls-side="left"] #ting-panel{right:calc(env(safe-area-inset-right,0px) + 14px)}
 }
 
 .avatar-edit{border:0;padding:0;pointer-events:auto;cursor:pointer}
@@ -487,7 +482,6 @@ main{height:100%;padding:0}
 
 @media(max-width:950px) and (orientation:landscape), (pointer:coarse) and (max-height:600px) and (orientation:landscape){
  .table-toolbar{top:calc(env(safe-area-inset-top,0px) + 8px)}
- :root[data-controls-side="left"] .table-toolbar{top:calc(env(safe-area-inset-top,0px) + 48px)}
  .table-progress{left:calc(env(safe-area-inset-left,0px) + 12px);bottom:calc(env(safe-area-inset-bottom,0px) + 5px);font-size:var(--fs-xs);gap:9px}
 }
 
@@ -571,3 +565,140 @@ main{height:100%;padding:0}
 @media(max-width:950px) and (orientation:landscape), (pointer:coarse) and (max-height:600px) and (orientation:landscape){.seat-person .ai-level-toggle{display:block;margin-top:1px}}
 /* digits that change in place keep a fixed width */
 .seat-person small,.chart-axis-label,.chart-baseline-label,.wait-tile small{font-variant-numeric:tabular-nums}
+
+#table-menu,.header-right .menu-only,#actions .phone-invite,.hint-bulb{display:none}
+.header-right a.menu-only{color:inherit;text-decoration:none}
+#table-menu svg,.header-right .menu-only svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#home-install{display:flex;align-items:center;gap:4px;margin:10px auto 0;padding:3px 4px 3px 10px;border-radius:8px;background:var(--felt-deep);color:var(--felt-text);font-size:var(--fs-sm);line-height:1.5;text-align:left}
+#home-install[hidden]{display:none}
+#home-install button{flex:none;width:44px;min-height:44px;margin:-6px 0;padding:0;border:0;background:none;color:inherit;font-size:20px}
+#result-summary{display:none;flex:none;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 10px}
+.result-total{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:0 8px;padding:7px 10px;--wind-color:var(--wind-n);border-left:4px solid var(--wind-color);border-radius:3px;background:var(--paper-raised)}
+.result-total[data-wind="E"]{--wind-color:var(--wind-e)}
+.result-total[data-wind="S"]{--wind-color:var(--wind-s)}
+.result-total[data-wind="W"]{--wind-color:var(--wind-w)}
+.result-total.result-winner{background:var(--hover)}
+.result-total-name{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm)}
+.result-total-name b{font-weight:600}
+.result-total-name i{margin-left:5px;font-style:normal;font-size:var(--fs-xs);color:var(--text-secondary)}
+.result-total strong{font-size:var(--fs-xl);font-variant-numeric:tabular-nums}
+.result-total small{overflow:hidden;text-align:right;white-space:nowrap;font-size:var(--fs-xs);font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+/* Phones list the four results first; wider screens keep them beside each hand. */
+@media(max-width:950px), (pointer:coarse) and (max-height:600px){
+ #result-summary{display:grid}
+ .result-player{grid-template-columns:112px minmax(0,1fr)}
+ .result-player .result-points{display:none}
+}
+@media(max-width:700px){
+ .result-player{grid-template-columns:minmax(0,1fr)}
+ .result-player .result-person{flex-direction:row;align-items:center;flex-wrap:wrap}
+}
+@media(max-width:540px){
+ #result-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ /* The winning tile follows the hand instead of taking a row of its own. */
+ .result-hand-run{gap:4px}
+ .result-hand-run>.result-group{display:contents}
+}
+@media (orientation:landscape) and (max-height:450px) and (min-width:600px){
+ .result-dialog #modal-content{grid-template-rows:auto auto minmax(0,1fr);gap:6px 12px}
+ .result-dialog #result-summary{grid-column:1/-1;grid-row:2;margin:0}
+ .result-dialog #result-players{grid-row:3}
+ .result-total{padding:4px 8px}
+ .result-total strong{font-size:var(--fs-lg)}
+}
+
+/* Landscape phones: names along the top edge, buttons at the lower right.
+   table3d.js publishes --phone-* from the same frame that places the hand. */
+@media(max-width:950px) and (orientation:landscape), (pointer:coarse) and (max-height:600px) and (orientation:landscape){
+ :root{--plate-name:12px;--plate-meta:10.5px;--plate-badge:9px;--plate-toggle:10.5px;--font-display:var(--font-ui)}
+ .table:not(:has(.home-panel:not([hidden]))) .brand{left:var(--phone-left,8px);top:calc(env(safe-area-inset-top,0px) + 7px);margin:0;padding:0}
+ .table-toolbar{top:calc(env(safe-area-inset-top,0px) + 7px);left:auto;right:var(--phone-right,8px);width:auto}
+ .table-toolbar .header-right{align-items:flex-end;gap:0}
+ .home-panel{top:52%;bottom:auto;transform:translate(-50%,-50%)}
+ .table:not(:has(.home-panel:not([hidden]))) #table-menu{display:grid;place-items:center;position:relative;width:36px;height:36px;padding:0;border:1px solid color-mix(in srgb,var(--felt-line) 33.33%,transparent);border-radius:7px;background:color-mix(in srgb,var(--felt-deep) 70.2%,transparent);color:inherit}
+ #table-menu::before{content:'';position:absolute;inset:-4px}
+ #table-menu svg{width:20px;height:20px}
+ .table:not(:has(.home-panel:not([hidden]))) .header-right:not(.menu-open)>:not(#table-menu){display:none}
+ .table-toolbar .header-right.menu-open{position:relative;flex-direction:row;align-items:flex-start}
+ .menu-open::before{content:'';position:absolute;top:44px;right:0;width:calc(5*60px + 12px);height:72px;border-radius:14px;background:var(--paper);box-shadow:0 8px 24px color-mix(in srgb,var(--ink) 35%,transparent)}
+ .menu-open[data-progress]:not([data-progress=""])::before{content:attr(data-progress);box-sizing:border-box;height:96px;padding-top:74px;text-align:center;font-size:var(--fs-xs);line-height:1;color:var(--text-secondary)}
+ .menu-open:has(#fullscreen:not([hidden]))::before{width:calc(6*60px + 12px)}
+ .menu-open>:not(#table-menu):not([hidden]){display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:6px;position:relative;top:50px;right:6px;width:60px!important;height:60px!important;padding:0!important;border:0!important;border-radius:10px!important;background:none!important;color:var(--ink)!important;font-size:var(--fs-sm)}
+ .menu-open>:not(#table-menu):active{background:var(--hover)!important}
+ .menu-open>:not(#table-menu)::after{content:attr(data-label);white-space:nowrap;line-height:1}
+ .menu-open>:not(#table-menu) svg{flex:none;width:22px;height:22px}
+ .menu-open>#table-menu{position:absolute!important;top:0;right:0}
+ /* The menu card lists the hand and jang numbers; this text stays for screen readers. */
+ .table-progress{left:0;top:0;bottom:auto;padding:0;background:none}
+ .table-progress :is(#round,#jang){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .table-progress .connection:not(.is-offline){display:none}
+ .table-progress .is-offline{position:fixed;left:50vw;top:30vh;transform:translateX(-50%);padding:8px 16px;border-radius:9px;background:var(--danger);color:#fff9e9;font-size:var(--fs-base);white-space:nowrap}
+ .table-progress .is-offline span{color:inherit;font-size:inherit}
+ .seat{transform:scale(var(--table-zoom,1));transform-origin:0 0}
+ .seat-person{gap:5px;padding:3px 6px;white-space:nowrap}
+ .seat-person .avatar{width:26px;height:26px}
+ .seat-person .player-info{max-width:none}
+ .seat-person .player-name{max-width:5em}
+ .my-heading{left:var(--phone-left,8px)}
+ .action-bar{left:auto;right:var(--phone-right,8px)}
+ #actions{flex-wrap:nowrap}
+ #actions .phone-invite{display:block}
+ #actions button[data-action]{min-width:44px!important;padding:0 10px!important}
+ /* The hint is a light bulb at the end of the button row; its options open above the row. */
+ #ting-panel{right:var(--phone-right,8px);width:44px;height:40px;max-width:none;max-height:none;padding:0;border:0;border-radius:9px;background:none;box-shadow:none}
+ .ting-heading{display:grid;place-content:center;box-sizing:border-box;width:44px;height:40px;min-height:0;margin:0!important;padding:0;border-radius:9px;background:var(--paper-soft);box-shadow:0 3px 0 var(--tile-edge);color:var(--accent)}
+ #ting-panel[open] .ting-heading{background:var(--accent-soft)}
+ .ting-heading>:not(.hint-bulb),.ting-heading::after{display:none}
+ .ting-heading .hint-bulb{display:block;line-height:0}
+ .hint-bulb svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ .ting-body{position:absolute;right:0;bottom:calc(100% + 10px);display:grid;gap:4px;box-sizing:border-box;width:max-content;max-width:min(460px,var(--ting-max-width));max-height:var(--ting-max-height);padding:5px;border:1px solid color-mix(in srgb,var(--felt-text) 60%,transparent);border-radius:10px;background:color-mix(in srgb,var(--paper-soft) 90%,transparent);box-shadow:0 3px 8px color-mix(in srgb,var(--ink) 12.55%,transparent)}
+ /* Groups share their columns, so discards, arrows and waits line up down the panel. */
+ .ting-body{grid-template-columns:repeat(var(--ting-groups,1),auto auto minmax(0,auto))}
+ .ting-body:has(>:nth-child(2)){--ting-groups:2}
+ .ting-body:has(>:nth-child(5)){--ting-groups:3}
+ .ting-row,.ting-row+.ting-row{display:grid;grid-column:span 3;grid-template-columns:subgrid;gap:4px;padding:1px 5px;border:0;border-radius:6px;background:color-mix(in srgb,var(--ink) 8%,transparent)}
+ .ting-row:only-child{background:none}
+ .ting-arrow{font-size:13px}
+ .ting-row>.wait-tiles{grid-column:3;justify-content:flex-end}
+ .wait-tiles{gap:4px;padding:1px 4px 3px 0}
+ .ting-row>.wait-tiles:only-child{grid-column:1/-1;justify-content:center;padding:1px 3px 3px}
+ #ting-panel .tile.small{width:21px;height:29px}
+ .wait-tile small{min-width:14px;height:14px;font-size:9px}
+ .replaying .action-bar{left:var(--band-left,130px);right:var(--phone-right,8px)}
+ .table.room-waiting .table-status{top:45%}
+ #toast{top:52px!important;right:50%!important;transform:translateX(50%)}
+ #home-install{position:relative;left:50%;width:max-content;transform:translateX(-50%);margin-top:8px;white-space:nowrap}
+ .replaying .table{--table-replaying:1}
+ .session-records{min-width:0}
+ .session-dialog :is(th,td){padding-inline:5px}
+ #home-install button{min-height:36px;margin:-3px 0}
+ dialog:not(.result-dialog){max-width:calc(100vw - 2*max(env(safe-area-inset-left,0px),env(safe-area-inset-right,0px)) - 16px)}
+}
+
+/* Portrait phones: only the 3D table needs landscape. */
+@media(max-width:950px) and (orientation:portrait){
+ body:has(#home-panel:not([hidden]),.table.room-waiting) .layout{visibility:visible}
+ body:has(#home-panel:not([hidden]),.table.room-waiting) .rotate-prompt{display:none}
+ html,body,.table:is(:has(#home-panel:not([hidden])),.room-waiting){background:var(--felt)}
+ .table:is(:has(#home-panel:not([hidden])),.room-waiting) :is(.table-canvas,.seat,.my-heading,.table-progress){visibility:hidden}
+ .table.room-waiting .is-offline{visibility:visible;position:fixed;left:50vw;top:calc(env(safe-area-inset-top,0px) + 72px);transform:translateX(-50%);padding:8px 16px;border-radius:9px;background:var(--danger);color:#fff9e9;white-space:nowrap}
+ .table.room-waiting .is-offline span{color:inherit;font-size:var(--fs-base)}
+ .table-toolbar{visibility:visible;position:fixed;inset:calc(env(safe-area-inset-top,0px) + 12px) 14px auto}
+ body:not(:has(#home-panel:not([hidden]),.table.room-waiting)) .table-toolbar{visibility:hidden}
+ .home-panel{top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(300px,82vw)}
+ .home-panel button{min-height:52px}
+ #actions .phone-invite{display:block}
+ .table.room-waiting .action-bar{top:66%!important;left:0;right:0!important;justify-content:center;transform:translateY(-50%)}
+ .table.room-waiting .table-status{top:45%}
+}
+
+/* Short landscape screens: keep the form's submit button in view. */
+@media (orientation:landscape) and (max-height:450px){
+ dialog:not(.result-dialog,.session-dialog,.settings-dialog){padding:14px 20px;max-height:94dvh}
+ dialog:not(.result-dialog,.session-dialog,.settings-dialog) :is(h2,p){margin-top:0;margin-bottom:6px}
+ dialog:not(.result-dialog,.session-dialog,.settings-dialog) .setting-row{margin:0;padding:6px 0}
+ #join-room{display:flex;align-items:center;gap:12px;margin:0}
+ #join-room .setting-row{flex:1;border:0}
+ #join-room button{width:auto;margin:0}
+ .join-buttons{position:sticky;bottom:-14px;margin:0;padding:8px 0;background:var(--paper)}
+}

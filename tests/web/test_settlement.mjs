@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {appContext} from './app-context.mjs';
 import {readFileSync} from 'node:fs';
 import {sortHand} from '../../ui/web/hand-sort.mjs';
-import {doorWinds} from '../../ui/web/door-wind.mjs';
+import {WIND_LABELS, doorWinds} from '../../ui/web/door-wind.mjs';
 const source = readFileSync(new URL('../../ui/web/app.js', import.meta.url), 'utf8');
 
 function settlementView(winSource = 'TSUMO', flowerWin = null) {
@@ -15,7 +15,7 @@ function settlementView(winSource = 'TSUMO', flowerWin = null) {
     element.classList = {add: name => { element.className += ` ${name}`; }};
     return element;
   };
-  const elements = Object.fromEntries(['result-players','score-breakdown','result-new']
+  const elements = Object.fromEntries(['result-summary','result-players','score-breakdown','result-new']
     .map(id => [id,node('div')]));
   const hands = Array.from({length:4}, () => ({hand:[0,9,18,27],drawn:null,
     melds:[],flowers:[],sort_order:[0,1,2,3]}));
@@ -31,7 +31,7 @@ function settlementView(winSource = 'TSUMO', flowerWin = null) {
       tai:2,base_points:100,tai_points:20,payments:[-40,-60,140,-40],breakdown:[]}};
   let content, resultTitle;
   const ctx = appContext({state,names:['本人','放槍<玩家>','贏家','第四家'],sortOrder:[0,1,2,3],
-    $:id=>elements[id],document:{createElement:node},sortHand,doorWinds,winds:['東','南','西','北'],
+    $:id=>elements[id],document:{createElement:node},sortHand,doorWinds,WIND_LABELS,winds:['東','南','西','北'],
     escapeHtml:value=>String(value).replaceAll('<','&lt;').replaceAll('>','&gt;'),
     labels:{CHI:'吃',ANGANG:'暗槓'},tile:id=>Object.assign(node('tile'),{id}),
     modal:(title,html)=>{resultTitle = title;content = html;}, newGame() {}});
@@ -51,6 +51,9 @@ test('settlement shows winner first and keeps melds, flowers, sorted hands and l
   const cards = elements['result-players'].children;
   assert.deepEqual(cards.map(c=>c.children[0].innerHTML.match(/<strong[^>]*>(.*?)<\/strong>/)[1]),
     ['贏家','放槍&lt;玩家&gt;','第四家','本人']);
+  const totals = elements['result-summary'].children.map(total => total.innerHTML.replace(/<[^>]*>/g,' ').trim().split(/\s+/));
+  assert.deepEqual(totals, [['贏家','胡牌','+140','累積','1100'], ['放槍&lt;玩家&gt;','-60','累積','900'],
+    ['第四家','-40','累積','1000'], ['本人','你','-40','累積','1000']]);
   const groups = renderedGroups(cards[0]);
   assert.deepEqual(groups.map(g=>g.children.map(t=>t.id)),
     [[34,35],[3,4,5],[6,6,6,6],[14,14,14],[1,2,9,18,27],[9]]);
@@ -61,10 +64,8 @@ test('settlement shows winner first and keeps melds, flowers, sorted hands and l
   assert.deepEqual(renderedGroups(cards[1]).at(-1).children.map(t=>t.id),[32]);
   assert.deepEqual(renderedGroups(cards[3])[0].children.map(t=>t.id),[0,9,18,27]);
   assert.match(cards[1].children[0].innerHTML,/class="dealer">莊/);
-  assert.deepEqual(cards.map(c=>c.children[0].innerHTML.match(/class="result-wind" aria-label="(.*?)"/)[1]),
-    ['南家','東家','西家','北家']);
   assert.deepEqual(cards.map(card=>card.attrs['data-wind']), ['S','E','W','N'],
-    'wind stripes follow seat winds even when winner-first ordering rotates the rows');
+    'stripes keep each player\'s chart colour when winner-first ordering rotates the rows');
   assert.equal(cards.filter(c=>c.children[0].innerHTML.includes('class="dealer"')).length,1);
   assert.deepEqual(cards[0].children[0].children[0].children.map(amount=>
     amount.children.map(child=>child.textContent)), [['本局','+140'],['累積','1100']]);
@@ -80,13 +81,13 @@ test('settlement labels each player\'s door wind when the opener is known', () =
   elements['result-players'].children = [];
   ctx.showResult();
   const cards = elements['result-players'].children;
-  assert.deepEqual(cards.map(c=>c.children[0].innerHTML.match(/class="result-door"[^>]*>(.*?)<\/span>/)[1]),
-    ['門風 北','門風 東','門風 南','門風 西']);
+  assert.deepEqual(cards.map(c=>c.children[0].innerHTML.match(/class="result-wind" aria-label="(.*?)"/)[1]),
+    ['本局門風北','本局門風東','本局門風南','本局門風西']);
 });
 
 test('settlement omits door winds for records without an opener', () => {
   const {elements} = settlementView();
-  assert.ok(elements['result-players'].children.every(c=>!c.children[0].innerHTML.includes('result-door')));
+  assert.ok(elements['result-players'].children.every(c=>c.children[0].innerHTML.includes('<span class="result-wind"></span>')));
 });
 
 test('every settlement hand and meld uses the viewer order rather than its owner preference', () => {

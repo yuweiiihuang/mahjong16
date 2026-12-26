@@ -3,7 +3,9 @@ import { DEFAULT_TILE_FONT, validTileFont, tileAsset } from './tile-fonts.mjs?v=
 import * as THREE from './vendor/three.module.js';
 import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 import { loadTileImage } from './tile-images.mjs';
-import { doorWinds } from './door-wind.mjs?v=opener-1';
+import { WIND_LABELS, doorWinds } from './door-wind.mjs?v=compass-3';
+import { PHONE, fitPhoneCamera, meldTiles, phoneDiscardStart, phoneFrame, placePhoneHand,
+  placePhoneRiver, placePhoneSeat } from './phone-table.mjs?v=wide-40';
 
 // All seats share these physical dimensions, this table, and this camera.
 const TILE = { width: 1, height: 1.4, depth: .42, pitch: 1.045 };
@@ -14,11 +16,28 @@ const DRAWN_X = HAND_END + TILE.pitch + .55;
 const OWN_HAND_Z = 1.8;
 const ANGLES = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 const SEATS = [[0, 9.1], [11.2, 0], [0, -9.1], [-11.2, 0]];
-const RIVERS = [[0, 3.3], [4.45, 0], [0, -3.3], [-4.45, 0]];
-// Round-wind dice cup right of the compass; tests keep it clear of every river.
-const DIE_CUP = { radius: .55, squash: .82, x: 2.88, z: 1.53 };
-const WIND_TILE = { E: 27, S: 28, W: 29, N: 30 };
+const RIVERS = [[0, 3.3], [5.6, 0], [0, -3.3], [-5.6, 0]];
+// Table centre, all in table units: an ivory plate with the winds and dice, the round-wind die on its
+// left, and the wall count on its right with three wall tiles on the opener's side of the number.
+const COMPASS = {width: 4.3, depth: 3.3, height: .3, band: .76, gap: .07, margin: .13,
+  die: .4, rolled: .46, roundDie: {x: -2.78, z: 1.15, size: .72, turn: .3},
+  count: {x: 3.55, z: -.24, width: 1, depth: .9}, wallScale: .4, wallTilt: -14*Math.PI/180};
+const WIND_TILE = { E: 27, S: 28, W: 29, N: 30 }, WIND_ORDER = Object.keys(WIND_TILE);
+const PIPS = {1:[[0,0]], 2:[[-1,-1],[1,1]], 3:[[-1,-1],[0,0],[1,1]], 4:[[-1,-1],[1,-1],[-1,1],[1,1]],
+  5:[[-1,-1],[1,-1],[0,0],[-1,1],[1,1]], 6:[[-1,-1],[-1,0],[-1,1],[1,-1],[1,0],[1,1]]};
+const COMPASS_PIXELS = 240;
+const COMPASS_LIT = '#efbd62', COMPASS_IDLE = '#e6e2d0';
 const DISCARD_FALLBACK_MS = 1000;
+
+// The five faces seen on a standing die. Opposite faces add up to seven, and 1, 2, 3 run
+// clockwise around their corner. The front never shows the red 1 or 4 below another number.
+export function dieFaces(top) {
+  const front = {1:5, 6:5, 2:3, 5:3, 3:2, 4:2}[top];
+  const low = value => Math.min(value,7-value), right = 6-low(top)-low(front);
+  const flips = [top > 3, front > 3, low(front) % 3 === (low(top)+1) % 3].filter(Boolean).length;
+  const side = flips % 2 ? 7-right : right;
+  return {top, front, right:side, back:7-front, left:7-side};
+}
 
 export class MahjongTableView {
   constructor(container, onPick, faceFont = DEFAULT_TILE_FONT) {
@@ -94,116 +113,216 @@ export class MahjongTableView {
     const border = new THREE.Mesh(new RoundedBoxGeometry(30.1,.38,24.6,3,.2),
       new THREE.MeshStandardMaterial({color:0x133e31,roughness:.7}));
     border.position.y=-.53; this.scene.add(border);
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(2.08,2.08,.08,96),
-      new THREE.MeshStandardMaterial({color:0xd3cbb5,roughness:.5}));
-    rim.position.y=.04; rim.castShadow=true; rim.receiveShadow=true; this.scene.add(rim);
-    const center = new THREE.Mesh(new THREE.CylinderGeometry(2.04,2.08,.25,96),
-      this.ivory);
-    center.position.y=.175; center.castShadow=true; center.receiveShadow=true; this.scene.add(center);
-    this.indicatorCanvas = document.createElement('canvas');
-    this.indicatorCanvas.width = this.indicatorCanvas.height = 1024;
-    this.indicatorContext = this.indicatorCanvas.getContext('2d');
-    this.indicatorContext.scale(2,2);
-    this.indicatorTexture = new THREE.CanvasTexture(this.indicatorCanvas);
-    this.indicatorTexture.colorSpace = THREE.SRGBColorSpace;
-    this.indicatorTexture.anisotropy = Math.min(16,this.renderer.capabilities.getMaxAnisotropy());
-    const display = new THREE.Mesh(new THREE.PlaneGeometry(4.08,4.08),
-      new THREE.MeshBasicMaterial({map:this.indicatorTexture,toneMapped:false,transparent:true}));
-    display.rotation.x=-Math.PI/2; display.position.y=.302; this.scene.add(display);
-    this.scene.add(this.makeRoundWindDie());
+    this.compass = this.makeCompass(); this.scene.add(this.compass);
     this.updateIndicator(null);
   }
 
-  makeRoundWindDie() {
-    const R = DIE_CUP.radius, cut = R * .62, rim = Math.sqrt(R * R - cut * cut);
-    const side = rim * 1.32, start = Math.acos(cut / R), h = side / 2;
-    const cupMaterial = this.jade.clone(); // a little more matte than the tile backs
-    cupMaterial.roughness = .6; cupMaterial.clearcoat = .06;
-    const shellMaterial = cupMaterial.clone();
-    shellMaterial.side = THREE.DoubleSide; // the inside, not the felt, shows around the die
-    const shell = new THREE.Mesh(new THREE.SphereGeometry(R, 64, 32, 0, Math.PI * 2,
-      start, Math.PI - start), shellMaterial);
-    const top = new THREE.Shape(); top.absarc(0, 0, rim, 0, Math.PI * 2);
-    const hole = new THREE.Path();
-    hole.moveTo(-h, -h); hole.lineTo(h, -h); hole.lineTo(h, h); hole.lineTo(-h, h);
-    hole.closePath(); top.holes.push(hole);
-    const cap = new THREE.Mesh(new THREE.ShapeGeometry(top, 48), cupMaterial);
-    cap.rotation.x = -Math.PI / 2; cap.position.y = cut;
-    const size = side * .995;
-    const die = new THREE.Mesh(new RoundedBoxGeometry(size, size, size, 3, size * .06), this.ivory);
-    die.position.y = cut - size / 2 + .012;
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(size * .86, size * .86));
-    face.rotation.x = -Math.PI / 2; face.position.y = cut + .014; face.visible = false;
-    shell.castShadow = true;
-    shell.receiveShadow = cap.receiveShadow = die.receiveShadow = true;
-    const group = new THREE.Group(); group.add(shell, cap, die, face);
-    group.scale.y = DIE_CUP.squash;
-    group.position.set(DIE_CUP.x, R * DIE_CUP.squash - .06, DIE_CUP.z);
-    this.roundWindFace = face;
-    return group;
+  makeCompass() {
+    const {width, depth, height, roundDie, count} = COMPASS;
+    const rim = new THREE.Mesh(new RoundedBoxGeometry(width+.1,.12,depth+.1,4,.06),
+      new THREE.MeshStandardMaterial({color:0xd3cbb5,roughness:.5}));
+    rim.position.y=.05;
+    const plate = new THREE.Mesh(new RoundedBoxGeometry(width,height,depth,5,.13), this.ivory);
+    plate.position.y=height/2;
+    for (const mesh of [rim,plate]) mesh.castShadow=mesh.receiveShadow=true;
+    const print = (w, d) => {
+      const {context, texture, material} = this.makePrint(w,d,COMPASS_PIXELS);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w,d),material);
+      mesh.rotation.x=-Math.PI/2;
+      return {context, texture, mesh};
+    };
+    const face = print(width,depth), number = print(count.width,count.depth);
+    face.mesh.position.y=height+.004;
+    number.mesh.position.set(count.x,.02,count.z);
+    this.indicatorContext = face.context; this.indicatorTexture = face.texture;
+    this.countContext = number.context; this.countTexture = number.texture;
+    // Seen from the opener's seat: one stack of two, then a single tile where the wall opens.
+    this.wallTiles = new THREE.Group(); this.wallTiles.scale.setScalar(COMPASS.wallScale);
+    for (const [x,y] of [[.5,0],[.5,.46],[-.5,0]]) {
+      const tile = this.makeTile(null,false);
+      tile.rotation.x=Math.PI/2; tile.position.set(x,y+.235,0); this.wallTiles.add(tile);
+    }
+    this.wallMark = new THREE.Group(); this.wallMark.add(this.wallTiles,number.mesh);
+    this.roundDie = this.makeDie(); this.roundDie.scale.setScalar(roundDie.size);
+    this.roundDie.position.set(roundDie.x,0,roundDie.z); this.roundDie.rotation.y=roundDie.turn;
+    this.dealerDice = new THREE.Group(); this.rolledDice = new THREE.Group();
+    const compass = new THREE.Group();
+    compass.add(rim,plate,face.mesh,this.wallMark,this.roundDie,this.dealerDice,this.rolledDice);
+    return compass;
   }
 
-  updateRoundWindDie(state) {
-    const face = this.roundWindFace;
-    if (!face) return;
-    const source = this.faceMaterials.get(WIND_TILE[state?.quan_feng]);
-    face.visible = Boolean(source);
-    if (!source) return;
+  // A transparent canvas drawn in its own units from the middle.
+  makePrint(width, depth, pixels) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(width*pixels); canvas.height = Math.round(depth*pixels);
+    const context = canvas.getContext('2d');
+    context.scale(pixels,pixels); context.translate(width/2,depth/2);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.anisotropy = Math.min(16,this.renderer.capabilities.getMaxAnisotropy());
+    const material = new THREE.MeshBasicMaterial({map:texture,toneMapped:false,transparent:true,depthWrite:false});
+    return {context, texture, material};
+  }
+
+  // One unit wide, standing on y=0. The face it stands on is never seen, so it has no mark.
+  makeDie() {
+    this.dieGeometry ||= new RoundedBoxGeometry(1,1,1,4,.1);
+    this.dieFaceGeometry ||= new THREE.PlaneGeometry(.74,.74);
+    const body = new THREE.Mesh(this.dieGeometry,this.ivory); body.position.y=.5;
+    body.castShadow=body.receiveShadow=true;
+    const die = new THREE.Group(); die.add(body);
+    const face = (x, y, z, turn) => {
+      const mesh = new THREE.Mesh(this.dieFaceGeometry);
+      mesh.position.set(x*.506,.5+y*.506,z*.506); mesh.rotation.set(y*-Math.PI/2,turn,0);
+      die.add(mesh); return mesh;
+    };
+    die.userData.faces = {top:face(0,1,0,0), front:face(0,0,1,0), right:face(1,0,0,Math.PI/2),
+      back:face(0,0,-1,Math.PI), left:face(-1,0,0,-Math.PI/2)};
+    return die;
+  }
+
+  // Pips are shapes, not a picture: they stay round and whole at any size.
+  pips(value) {
+    this.pipShapes ||= new Map();
+    if (!this.pipShapes.has(value)) {
+      const radius = value === 1 ? .16 : .09;
+      const geometry = new THREE.ShapeGeometry(PIPS[value].map(([x,y]) =>
+        new THREE.Shape().absarc(x*.2,y*.2,radius,0,Math.PI*2)),24);
+      const material = new THREE.MeshBasicMaterial({color:value === 1 || value === 4 ? 0xb83a32 : 0x153e32,
+        toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+      this.pipShapes.set(value,{geometry,material});
+    }
+    return this.pipShapes.get(value);
+  }
+
+  // Each die is {value, x, z, turn, size}; it stands on the plate, or y above it on another die.
+  layDice(group, dice) {
+    while (group.children.length < dice.length) group.add(this.makeDie());
+    group.children.forEach((die, i) => {
+      die.visible = i < dice.length;
+      if (!die.visible) return;
+      const {value, x, y = 0, z, turn, size} = dice[i];
+      die.position.set(x,COMPASS.height+y,z); die.rotation.y=turn; die.scale.setScalar(size);
+      die.userData.values = dieFaces(value);
+      for (const [side, mesh] of Object.entries(die.userData.faces))
+        Object.assign(mesh,this.pips(die.userData.values[side]));
+    });
+  }
+
+  updateRoundDie(state) {
+    this.roundDie.visible = Boolean(state) && !state.waiting;
+    const {top, front, right, back, left} = this.roundDie.userData.faces, round = state?.quan_feng;
+    const first = WIND_ORDER.indexOf(round);
+    back.visible = false; // never seen, and there are only three other winds
+    [top,front,right,left].forEach((mesh, i) => {
+      const material = first < 0 ? null : this.dieWind(WIND_ORDER[(first+i)%4]);
+      mesh.visible = Boolean(material);
+      if (material) mesh.material = material;
+    });
+  }
+
+  dieWind(wind) {
+    const source = this.faceMaterials.get(WIND_TILE[wind]);
+    if (!source) return null;
     this.dieFaceMaterials ||= new WeakMap();
     if (!this.dieFaceMaterials.has(source)) {
-      // Tile faces are 384×538; show the centred square on the die.
-      const map = source.map.clone(), k = 384 / 538;
-      map.repeat.set(1, k); map.offset.set(0, (1 - k) / 2); map.needsUpdate = true;
-      const material = source.clone(); material.map = map;
-      this.dieFaceMaterials.set(source, material);
+      // The middle square of the tile face, with its white background made clear.
+      const {image} = source.map, size = Math.round(image.width*.86);
+      const {context, material} = this.makePrint(1,1,size), canvas = context.canvas;
+      context.resetTransform();
+      context.drawImage(image,(image.width-size)/2,(image.height-size)/2,size,size,0,0,size,size);
+      const pixels = context.getImageData(0,0,canvas.width,canvas.height), {data} = pixels;
+      for (let i = 0; i < data.length; i += 4) {
+        const ink = 255-Math.min(data[i],data[i+1],data[i+2]);
+        for (let c = i; c < i+3; c++) data[c] = ink && 255-(255-data[c])*255/ink;
+        data[i+3] = ink < 24 ? 0 : ink; // the background is slightly off white
+      }
+      context.putImageData(pixels,0,0);
+      this.dieFaceMaterials.set(source,material);
     }
-    face.material = this.dieFaceMaterials.get(source);
+    return this.dieFaceMaterials.get(source);
+  }
+
+  showCenter(visible) { this.compass.visible=visible; }
+
+  scaleCenter(scale) { this.compass.scale.set(scale,1,scale); }
+
+  // The table is seen at an angle: taller glyphs look upright, and their own bounds centre them.
+  printCompass(ctx, text, x, y, size, color, weight) {
+    ctx.save(); ctx.translate(x,y); ctx.scale(.01,.013);
+    ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+    ctx.font=`${weight} ${size*100}px ${this.uiFont||'sans-serif'}`; ctx.fillStyle=color;
+    const bounds = ctx.measureText(text);
+    ctx.fillText(text,0,(bounds.actualBoundingBoxAscent-bounds.actualBoundingBoxDescent)/2);
+    ctx.restore();
   }
 
   updateIndicator(state) {
-    const ctx = this.indicatorContext;
-    const colors = {E:'#efbd62', S:'#ed8690', W:'#76cbd8', N:'#b9a0e6'}; // canvas can't read CSS vars: keep in sync with --wind-* in style.css
-    const labels = {E:'東', S:'南', W:'西', N:'北'};
-    ctx.clearRect(0,0,512,512);
-    ctx.textAlign='center'; ctx.textBaseline='middle';
-    ctx.fillStyle='#f3efdf';
-    ctx.beginPath(); ctx.arc(256,256,256,0,Math.PI*2); ctx.fill();
-    const order = state?.seating_order || [0,1,2,3];
-    const ownSeat = order.indexOf(0);
-    const angles = [Math.PI/2,0,-Math.PI/2,Math.PI];
-    const door = doorWinds(state); // green marks the seat whose door wind is East this hand
-    angles.forEach((angle, seat) => {
+    const ctx = this.indicatorContext, {width, depth, band, gap, margin, die, rolled, count} = COMPASS;
+    const block = (x, y, w, h, color) => {
+      ctx.fillStyle=color; ctx.beginPath();
+      // Safari before 16 has no roundRect; square corners will do there.
+      if (ctx.roundRect) ctx.roundRect(x,y,w,h,.1); else ctx.rect(x,y,w,h);
+      ctx.fill();
+    };
+    ctx.clearRect(-width/2,-depth/2,width,depth);
+    block(-width/2+.06,-depth/2+.06,width-.12,depth-.12,'#f3efdf');
+    const started = Boolean(state) && !state.waiting;
+    const order = state?.seating_order || [0,1,2,3], ownSeat = order.indexOf(0);
+    const seatOf = pid => order.includes(pid) ? (order.indexOf(pid)-ownSeat+4)%4 : null;
+    const door = doorWinds(state);
+    const x = width/2-margin, y = depth/2-margin, mid = band/2, inset = band+gap;
+    // Own seat first and then counter-clockwise. Each band runs into its owner's right-hand corner,
+    // where the dealer's dice stand; the lit band is to act. The winds stay on the plate's own
+    // centre lines, whoever deals. Dice stand up, so those of the far seats start further in.
+    const sides = [
+      {box:[-x+inset,y-band,2*x-inset,band], wind:[0,y-mid], dice:[x-.36,y-.26]},
+      {box:[x-band,-y,band,2*y-inset], wind:[x-mid,0], dice:[x-mid,-y+.62]},
+      {box:[-x,-y,2*x-inset,band], wind:[0,-y+mid], dice:[-x+.36,-y+band-.22]},
+      {box:[-x,-y+inset,band,2*y-inset], wind:[-x+mid,0], dice:[-x+mid,y-.24]},
+    ];
+    sides.forEach(({box, wind}, seat) => {
       const pid = order[(ownSeat+seat)%4];
-      const wind = state ? state.seat_winds[pid] : ['E','S','W','N'][pid]; // null until seats are drawn
-      const color = colors[wind] || '#d1c8b5';
-      const active = state && !state.done && state.phase !== 'REACTION' && state.actor === pid;
-      const start = angle-Math.PI/4+.045, end = angle+Math.PI/4-.045;
-      ctx.shadowColor=color; ctx.shadowBlur=active?18:0;
-      ctx.fillStyle=active?color:`${color}26`; // idle lamps keep a faint seat tint
-      ctx.beginPath();
-      ctx.arc(256,256,238,start,end);
-      ctx.arc(256,256,132,end,start,true);
-      ctx.closePath(); ctx.fill();
-      ctx.shadowBlur=0; ctx.strokeStyle='#d1c8b5'; ctx.lineWidth=2; ctx.stroke();
-      ctx.font=`${active?'700':'500'} 64px ${this.uiFont||'sans-serif'}`;
-      ctx.fillStyle=active?'#102d29':'#8a978b';
-      if (wind) ctx.fillText(labels[wind],256+Math.cos(angle)*184,256+Math.sin(angle)*184);
+      const active = Boolean(state) && !state.done && state.phase !== 'REACTION' && state.actor === pid;
+      block(...box,active?COMPASS_LIT:COMPASS_IDLE);
+      if (door) this.printCompass(ctx,WIND_LABELS[door[pid]],...wind,.41,
+        active?'#102d29':'#6f7f74',active?700:500);
     });
-    ctx.fillStyle='#faf6e8';
-    ctx.beginPath(); ctx.arc(256,256,120,0,Math.PI*2); ctx.fill();
-    ctx.strokeStyle='#d1c8b5'; ctx.lineWidth=2; ctx.stroke();
-    angles.forEach((angle, seat) => {
-      const pid = order[(ownSeat+seat)%4];
-      ctx.fillStyle = door && pid === state.opener ? '#78ab7d' : '#eae6d5';
-      ctx.beginPath();
-      ctx.arc(256,256,118,angle-Math.PI/4,angle+Math.PI/4);
-      ctx.arc(256,256,82,angle+Math.PI/4,angle-Math.PI/4,true);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle='#dfdbc6'; ctx.lineWidth=2; ctx.stroke();
+    block(-x+inset,-y+inset,2*(x-inset),2*(y-inset),'#ebe7d6');
+
+    this.updateRoundDie(state);
+    // The pips add up to how many hands in a row this dealer has dealt. A die goes on top of every
+    // full six, each at its own angle, so the layers and the top die give the number.
+    const dealerSeat = started ? seatOf(state.dealer) : null, hands = (state?.dealer_streak || 0)+1;
+    const dealt = dealerSeat === null ? [] : Array.from({length:Math.ceil(hands/6)}, (_, i) => {
+      const [x, z] = sides[dealerSeat].dice;
+      return {value:Math.min(6,hands-i*6), size:die, x, y:i*die, z, turn:[-.28,.2,-.6,.5][i%4]};
     });
-    ctx.fillStyle='#153e32'; ctx.font='600 102px ui-monospace,"SFMono-Regular",monospace';
-    ctx.fillText(state ? String(state.remaining) : '—',256,256);
+    this.layDice(this.dealerDice,dealt);
+    // The three dice that opened this hand's wall; the middle stays empty when they are unknown.
+    const roll = started && state.dice?.length === 3 && state.dice.every(value => PIPS[value]) ? state.dice : [];
+    const thrown = roll.map((value, i) => ({value, size:rolled,
+      x:[-.72,0,.72][i], z:[.3,.2,.34][i], turn:[.25,-.35,.12][i]}));
+    this.layDice(this.rolledDice,thrown);
+    // The print is unlit, so the dice's shadows are printed too, away from the table light.
+    for (const {x, z, turn, size} of [...dealt.slice(0,1),...thrown]) {
+      ctx.save(); ctx.translate(x+.07,z-.03); ctx.rotate(-turn);
+      block(-size/2,-size/2,size,size,'rgba(16,45,41,.2)');
+      ctx.restore();
+    }
     this.indicatorTexture.needsUpdate=true;
+
+    this.wallMark.visible = started;
+    if (!started) return;
+    this.countContext.clearRect(-count.width/2,-count.depth/2,count.width,count.depth);
+    this.printCompass(this.countContext,String(state.remaining),0,0,.62,'#f1f3df',700);
+    this.countTexture.needsUpdate=true;
+    const opener = door ? seatOf(state.opener) : null;
+    this.wallTiles.visible = opener !== null;
+    if (opener === null) return;
+    const [dx, dz] = [[0,1.25],[.86,.1],[0,-.79],[-.9,.1]][opener];
+    this.wallTiles.position.set(count.x+dx,0,count.z+dz);
+    this.wallTiles.rotation.y = opener*Math.PI/2+COMPASS.wallTilt*(opener === 3 ? 1.4 : 1);
   }
 
   async loadFaces() {
@@ -289,11 +408,7 @@ export class MahjongTableView {
   }
 
   addMeld(pid, meld, group, x, z) {
-    // CHI stores the claimed discard last; display it between the sorted hand tiles.
-    const tiles = meld.type === 'CHI'
-      ? [Math.min(...meld.tiles.slice(0, 2)), meld.tiles[2], Math.max(...meld.tiles.slice(0, 2))]
-      : meld.tiles;
-    tiles.forEach((id, i) => {
+    meldTiles(meld).forEach((id, i) => {
       const top = meld.tiles.length === 4 && i === 3;
       const faceDown = meld.type === 'ANGANG' && (pid !== 0 || !top);
       const tile = this.makeTile(faceDown ? null : id, false);
@@ -310,6 +425,11 @@ export class MahjongTableView {
 
   addConcealed(pid,state,selected,sortOrder) {
     if (state.room && !state.room.started) return;
+    if (this.phone) {
+      placePhoneSeat(this,pid,state);
+      if (pid === 0) placePhoneHand(this,state,selected,sortOrder);
+      return;
+    }
     const group=this.seatGroup(pid);
     const drawn=pid===0?state.drawn!==null&&state.drawn!==undefined:
       Boolean(state.players[pid].has_drawn);
@@ -369,6 +489,7 @@ export class MahjongTableView {
   }
 
   addRiver(pid,river,last) {
+    if (this.phone) { placePhoneRiver(this,pid,river,last); return; }
     const seat = this.seatPositions[pid];
     const group=new THREE.Group();group.position.set(RIVERS[seat][0],0,RIVERS[seat][1]);
     group.rotation.y=ANGLES[seat];group.userData.riverPid=pid;this.tiles.add(group);
@@ -434,7 +555,7 @@ export class MahjongTableView {
       if (!this.latestPointer) return;
       this.latestPointer.rotation.y = .35 + now * Math.PI / 5000;
       // Only the pointer moves: do not rebuild hand hit targets each animation frame.
-      if (this.width && this.height) this.renderer.render(this.scene,this.camera);
+      if (this.width && this.height) this.render();
       this.latestAnimation = requestAnimationFrame(tick);
     };
     this.latestAnimation = requestAnimationFrame(tick);
@@ -449,9 +570,9 @@ export class MahjongTableView {
     this.seatPositions = state.players.map((_, pid) =>
       (state.seating_order.indexOf(pid) - state.seating_order.indexOf(0) + 4) % 4);
     this.updateIndicator(state);
-    this.updateRoundWindDie(state);
     this.latestPointer = null;
-    this.tiles.clear();this.handObjects=[];
+    this.tiles.clear();this.handObjects=[];this.phone?.handLayer.clear();this.phone?.ownMelds.clear();
+    if (this.phone) this.showCenter(!state.room || Boolean(state.room.started));
     const event = state.events?.at(-1);
     const latest = state.last_discard ||
       (event && ['DISCARD','TING'].includes(event.type) ? event : null);
@@ -472,7 +593,9 @@ export class MahjongTableView {
       (action.index===undefined || tile.userData.index===action.index));
     if (!source) return null;
     this.scene.updateMatrixWorld(true);
-    const start = source.getWorldPosition(new THREE.Vector3());
+    const start = this.phone
+      ? phoneDiscardStart(this.camera,this.width,this.height,source.userData.hit)
+      : source.getWorldPosition(new THREE.Vector3());
     const hand = [...state.hand];
     if (action.from==='hand') {
       hand.splice(hand.indexOf(action.tile),1);
@@ -492,8 +615,9 @@ export class MahjongTableView {
     if (!tile) return Promise.resolve();
     const end = tile.position.clone(), seat = this.seatPositions[pid];
     this.scene.updateMatrixWorld(true);
-    const start = river.worldToLocal(startPoint?.clone() || new THREE.Vector3(SEATS[seat][0],.8,
-      SEATS[seat][1]+(seat===0?OWN_HAND_Z:0)));
+    const [seatX,seatZ] = this.phone && seat===2 ? [PHONE.far.x,PHONE.far.z] : SEATS[seat];
+    const start = river.worldToLocal(startPoint?.clone() || new THREE.Vector3(seatX,.8,
+      seatZ+(seat===0?OWN_HAND_Z:0)));
     const markers = tile.userData.latestMarkers || [];
     this.discardAnimating = true;
     for (const marker of markers) marker.visible = false;
@@ -535,6 +659,7 @@ export class MahjongTableView {
   }
 
   hitBoxes() {
+    if (this.phone) return this.handObjects.map(({userData}) => ({...userData,...userData.hit}));
     this.scene.updateMatrixWorld(true);
     return this.handObjects.map(group=>{
       const box=new THREE.Box3().setFromObject(group);const points=[];
@@ -549,6 +674,11 @@ export class MahjongTableView {
   resize() {
     this.width=this.container.clientWidth;this.height=this.container.clientHeight;
     if(!this.width||!this.height)return;
+    const style=getComputedStyle(this.container);
+    if (style.getPropertyValue('--table-mobile').trim()==='1') { this.resizePhone(style); return; }
+    const leavingPhone=Boolean(this.phone);
+    if (leavingPhone) { this.phone=null; this.scaleCenter(1); this.showCenter(true); }
+    this.safeFrame=null;
     const wideDesktop=this.width>950&&this.width/this.height>=1.5;
     this.zoom=wideDesktop?1.30:1.19;
     this.container.style.setProperty('--table-zoom',this.zoom);
@@ -578,42 +708,53 @@ export class MahjongTableView {
     this.camera.setViewOffset(this.width,this.height,
       (this.width-this.width/this.zoom)/2,this.height*(wideDesktop?.20:.1375),
       this.width/this.zoom,this.height/this.zoom);
-    const style=getComputedStyle(this.container);
-    this.safeFrame=null;
-    if(style.getPropertyValue('--table-mobile').trim()==='1'){
-      const inset=side=>parseFloat(style.getPropertyValue(`--safe-${side}`))||0;
-      this.safeFrame={left:inset('left'),right:this.width-inset('right'),
-        top:inset('top')+8,bottom:this.height-inset('bottom')-10};
-      this.camera.clearViewOffset();
-      // Fit fixed tile slots, not the empty felt, so drawing never changes the scale.
-      const points=[],ownPoints=[];
-      for(let seat=0;seat<4;seat++){
-        for(const x of [MELD_START-.55,DRAWN_X+.55]){
-          for(const y of [0,1.405])for(const z of [-.72,seat===0?2.02:.22]){
-            const angle=ANGLES[seat];
-            const point=this.project([SEATS[seat][0]+x*Math.cos(angle)+z*Math.sin(angle),
-              y,SEATS[seat][1]-x*Math.sin(angle)+z*Math.cos(angle)]);
-            points.push(point);
-            if(seat===0)ownPoints.push(point);
-          }
-        }
-      }
-      const left=Math.min(...points.map(p=>p.x)),right=Math.max(...points.map(p=>p.x));
-      const top=Math.min(...points.map(p=>p.y)),bottom=Math.max(...points.map(p=>p.y));
-      const frame=this.safeFrame;
-      const center=(left+right)/2,target=(frame.left+frame.right)/2;
-      const ownLeft=Math.min(...ownPoints.map(p=>p.x)),ownRight=Math.max(...ownPoints.map(p=>p.x));
-      // Let the far identity overlap tiles; fit local controls safely and other tiles on screen.
-      this.zoom=Math.min(target/(center-left),(this.width-target)/(right-center),
-        (target-frame.left)/(center-ownLeft),(frame.right-target)/(ownRight-center),
-        (frame.bottom-frame.top)/(bottom-top));
-      this.camera.setViewOffset(this.width,this.height,
-        center-target/this.zoom,top-frame.top/this.zoom,
-        this.width/this.zoom,this.height/this.zoom);
-      this.container.style.setProperty('--table-zoom',this.zoom);
-    }
     this.camera.updateMatrixWorld();
-    this.draw();
+    if (leavingPhone) this.rebuild(); else this.draw();
+  }
+
+  resizePhone(style) {
+    const inset=side=>parseFloat(style.getPropertyValue(`--safe-${side}`))||0;
+    const safe={left:inset('left'),right:inset('right'),top:inset('top'),bottom:inset('bottom')};
+    const {width,height}=this, frame=phoneFrame(width,height,safe);
+    if (!this.phone) {
+      this.phone={scene:new THREE.Scene(),handLayer:new THREE.Group(),
+        meldScene:new THREE.Scene(),ownMelds:new THREE.Group(),
+        camera:new THREE.OrthographicCamera(0,1,1,0,-2000,2000)};
+      // Own melds lie on a level of their own, tilted with the table lights to match the other melds.
+      const level=new THREE.Group(); level.rotation.x=PHONE.elevation;
+      level.add(this.phone.ownMelds); this.phone.meldScene.add(level);
+      for (const light of this.scene.children.filter(child=>child.isLight)) {
+        const [copy,flat]=[light.clone(),light.clone()];
+        copy.castShadow=flat.castShadow=false;
+        this.phone.scene.add(copy); level.add(flat);
+      }
+      const front=new THREE.DirectionalLight(0xffffff,1.6); // table lights miss upright backs
+      front.position.set(0,0,1); this.phone.scene.add(front);
+      this.phone.scene.add(this.phone.handLayer);
+      this.scaleCenter(PHONE.center);
+    }
+    Object.assign(this.phone,{frame,height,layout:PHONE});
+    this.renderer.setSize(width,height);
+    this.phone.rowFar=fitPhoneCamera(this.camera,width,height,safe,frame,
+      style.getPropertyValue('--table-replaying').trim()==='1');
+    Object.assign(this.phone.camera,{right:width,top:height});
+    this.phone.camera.updateProjectionMatrix();
+    this.zoom=frame.scale; // overlays share one scale; the camera fit above is independent
+    this.safeFrame={left:frame.left,right:frame.right,top:safe.top+7,bottom:frame.handTop-6};
+    const css=this.container.style;
+    css.setProperty('--table-zoom',frame.scale);
+    css.setProperty('--phone-left',`${frame.left}px`);
+    css.setProperty('--phone-right',`${width-frame.right}px`);
+    this.rebuild();
+  }
+
+  rebuild() {
+    // The home buttons take the middle of a phone screen until a table opens.
+    if (this.phone && !this.snapshot) this.showCenter(false);
+    if (!this.snapshot) { this.draw(); return; }
+    if (this.discardAnimating) {
+      this.pendingUpdate ??= [this.snapshot,this.selection,this.sortOrder]; this.draw();
+    } else this.update(this.snapshot,this.selection,this.sortOrder);
   }
 
   refresh() {
@@ -623,9 +764,19 @@ export class MahjongTableView {
     else if (this.snapshot) this.update(this.snapshot,this.selection,this.sortOrder);
   }
 
+  render() {
+    this.renderer.render(this.scene,this.camera);
+    if (!this.phone) return;
+    this.renderer.autoClear=false;
+    this.renderer.clearDepth();
+    this.renderer.render(this.phone.scene,this.phone.camera);
+    this.renderer.render(this.phone.meldScene,this.phone.camera);
+    this.renderer.autoClear=true;
+  }
+
   draw() {
     if(!this.width||!this.height)return;
-    this.renderer.render(this.scene,this.camera);
+    this.render();
     this.onProject?.(this);
   }
 }

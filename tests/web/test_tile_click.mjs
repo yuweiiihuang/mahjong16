@@ -69,13 +69,13 @@ test('ting mode declares on one candidate click and never discards another tile'
 
 test('hint deduplication ignores hand/drawn origin but preserves distinct wait sets', () => {
   const ctx = appContext({});
-  vm.runInContext(source.slice(source.indexOf('function uniqueTingOptions('),
+  vm.runInContext(source.slice(source.indexOf('function groupTingOptions('),
     source.indexOf('function renderTing(')), ctx);
   const first = {tile:4, from:'hand', waits:[{tile:7,unseen:2},{tile:32,unseen:1}]};
   const duplicate = {...first, from:'drawn', waits:[...first.waits].reverse()};
   const different = {...first, waits:[{tile:8,unseen:2}]};
-  assert.deepEqual(JSON.parse(JSON.stringify(ctx.uniqueTingOptions([first,duplicate,different]))),
-    [first,different]);
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.groupTingOptions([first,duplicate,different]))),
+    [{tiles:[4],waits:first.waits},{tiles:[4],waits:different.waits}]);
 });
 
 for (const declared of [false, true]) test(`ting hints remain visible during playback, declared=${declared}`, () => {
@@ -86,7 +86,7 @@ for (const declared of [false, true]) test(`ting hints remain visible during pla
     playbackFrame:{type:'DISCARD',pid:1},
     $:() => panel, document:{createElement:node}, tile:node, tileName:String,
   });
-  vm.runInContext(source.slice(source.indexOf('function uniqueTingOptions('),
+  vm.runInContext(source.slice(source.indexOf('function groupTingOptions('),
     source.indexOf('function render(){')), ctx);
   ctx.renderTing();
   assert.equal(panel.hidden, false);
@@ -116,7 +116,7 @@ test('local identity position stays fixed when drawn and raised tile bounds chan
     getComputedStyle:() => ({right:'22px'}),
     tingMode:false,chiSelection:null,selected:null,sortOrder:null,
     $:id => elements[id],tile:node,tileName:String,sortHand:hand => hand,
-    selectHandTile() {},document:{documentElement:{dataset:{controlsSide:'right'}},querySelector:selector =>
+    selectHandTile() {},document:{querySelector:selector =>
       selector === '.my-heading' ? heading : bar}});
   vm.runInContext(source.slice(source.indexOf('function syncProjection('),
     source.indexOf('function actionButton(')),ctx);
@@ -143,22 +143,4 @@ test('local identity position stays fixed when drawn and raised tile bounds chan
   assert.ok(Math.abs(parseFloat(elements['seat-2'].style.top)-31.8)<1e-9,
     'the scaled opposite identity must keep eight pixels inside the table');
   assert.equal(elements['seat-1'].style.top,'300px','unclipped seats keep their position');
-  view.safeFrame={left:70,right:804,top:8,bottom:371};
-  for(const id of ['seat-1','seat-2','seat-3'])elements[id].offsetWidth=100;
-  view.project=point=>({x:point[0]<0?-20:point[0]>0?900:100,
-    y:point[2]===-10.3?-10:300});
-  ctx.syncProjection(view);
-  assert.equal(parseFloat(elements['seat-3'].style.left),129.5,
-    'side identities remain inside the notch safe area');
-  assert.equal(parseFloat(elements['seat-1'].style.left),692.5,
-    'the right identity leaves the control column clear');
-  assert.ok(Math.abs(parseFloat(elements['seat-2'].style.top)-31.8)<1e-9,
-    'the far identity shares the toolbar row within the safe area');
-  assert.ok(Math.abs(parseFloat(elements['ting-panel'].style['--ting-max-height'])*1.19-254)<1e-9,
-    'expanded hints respect the same safe top as the toolbar');
-  ctx.document.documentElement.dataset.controlsSide='left';
-  ctx.syncProjection(view);
-  assert.equal(parseFloat(elements['seat-3'].style.left),181.5,
-    'the left identity leaves the reversed control column clear');
-  assert.equal(parseFloat(elements['seat-1'].style.left),744.5);
 });
