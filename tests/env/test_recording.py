@@ -207,6 +207,30 @@ def test_replay_restores_the_wall_opener():
     assert replay.men_feng == env.men_feng
 
 
+def test_replay_restores_the_dice_and_checks_them_against_the_opener():
+    recorder = HandRecorder()
+    env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=False), seed=8, recorder=recorder)
+    env.preset_dice = [1, 2, 3]
+    env.reset()
+    document = recorder.document()
+    assert (document["setup"]["dice"], document["setup"]["opener_pid"]) == ([1, 2, 3], 1)
+    assert replay_hand(document).dice == [1, 2, 3]
+    document["setup"]["dice"] = [1, 2, 4]
+    with pytest.raises(ValueError, match="開門"):
+        replay_hand(document)
+
+
+def test_records_made_before_the_dice_still_replay():
+    recorder = HandRecorder()
+    env = Mahjong16Env(Ruleset(), seed=8, recorder=recorder)
+    env.preset_opener_pid = 1
+    env.reset()
+    document = recorder.document()
+    del document["setup"]["dice"]
+    replay = replay_hand(document)
+    assert (replay.dice, replay.opener_pid) == (None, 1)
+
+
 @pytest.mark.parametrize("common", [
     None, "{broken", '{"scoring_overrides_path": "house.json"}',
 ])

@@ -45,4 +45,4 @@ def relative_snapshot(state: dict, viewer: int) -> dict:
 def hide_seats(state: dict) -> None:
     """Drop the placeholder deal's seating and 過水 state; players sit in index order until then."""
     state.update(seat_winds=[None] * 4, seating_order=[0, 1, 2, 3], dealer=None, opener=None,
-                 win_blocked=False, blocks_win=[])
+                 dice=None, win_blocked=False, blocks_win=[])

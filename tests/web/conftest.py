@@ -14,5 +14,6 @@ def seats_in_order(monkeypatch):
         manager.state.seating_order = list(range(n_players))
         manager.state.seat_winds = WINDS[:n_players]
         manager.state.dealer_pid = manager.state.opener_pid = 0
+        manager.dice = [1, 2, 2]
 
     monkeypatch.setattr(TableManager, 'initialize', initialize)

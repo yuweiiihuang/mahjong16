@@ -10,6 +10,20 @@ if TYPE_CHECKING:
 from ..tiles import full_wall
 
 
+def roll_dice(rng: "Random") -> List[int]:
+    """Roll the three dice that decide where the wall is opened."""
+    return [rng.randint(1, 6) for _ in range(3)]
+
+
+def opener_from_dice(dice: List[int], dealer_pid: int, seating_order: List[int]) -> int:
+    """Count the dice total along the seating order, with the dealer as one."""
+    if (not isinstance(dice, list) or len(dice) != 3
+            or any(type(die) is not int or not 1 <= die <= 6 for die in dice)):
+        raise ValueError("骰子必須是三個 1 到 6 的整數。")
+    start = seating_order.index(dealer_pid)
+    return seating_order[(start + sum(dice) - 1) % len(seating_order)]
+
+
 class TableSetupMixin:
     """Mixin that prepares everything the engine needs to deal a hand."""
 
@@ -17,7 +31,12 @@ class TableSetupMixin:
     rng: "Random"
 
     def _shuffled_wall(self) -> List[int]:
-        """Return a new wall: draws take its last tile and replacements its first."""
+        """Return a new wall: draws take its last tile and replacements its first.
+
+        The list already starts at the opening, so the dice do not change which tiles are drawn.
+        On a table, the opener counts the dice total in stacks from the right end of their wall.
+        The next stack holds the last tile here and the last counted stack holds the first.
+        """
         return full_wall(self.rules.include_flowers, self.rng)
 
     def _assign_seats_and_dealer(self) -> None:
@@ -54,7 +73,14 @@ class TableSetupMixin:
 
         # 門風：本手開門位為東、依座次逆時針（台數表引用 wiki）；座位風位整將不變。
         preset_opener = getattr(self, "preset_opener_pid", None)
-        if isinstance(preset_opener, int) and 0 <= preset_opener < self.rules.n_players:
+        dice = getattr(self, "preset_dice", None)
+        self.dice: Optional[List[int]] = None  # 沒有擲骰的牌局為 None
+        if dice is not None:
+            self.opener_pid = opener_from_dice(dice, self.dealer_pid, self.seating_order)
+            self.dice = list(dice)
+            if preset_opener is not None and preset_opener != self.opener_pid:
+                raise ValueError("骰子點數和開門者不一致。")
+        elif isinstance(preset_opener, int) and 0 <= preset_opener < self.rules.n_players:
             self.opener_pid = int(preset_opener)
         else:
             self.opener_pid = self.seating_order[0] if self.seating_order else 0
@@ -73,4 +99,4 @@ class TableSetupMixin:
         self.dealer_streak = int(dealer_streak) if isinstance(dealer_streak, int) else 0
 
 
-__all__ = ["TableSetupMixin"]
+__all__ = ["TableSetupMixin", "opener_from_dice", "roll_dice"]
