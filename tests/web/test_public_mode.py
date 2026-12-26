@@ -33,12 +33,14 @@ def test_public_startup_has_no_store(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, 'argv', ['web', '--public', '--port', '0',
                                       '--max-tables', '2', '--max-practice', '1',
+                                      '--max-connections', '8',
                                       '--max-players', '3', '--max-tables-per-ip', '4',
                                       '--client-ip-header', 'X-Real-IP'])
     monkeypatch.setattr(web, 'load_advanced_ai', lambda: None)
 
     def serve(server):
         assert server.RequestHandlerClass.record_store is None
+        assert server.max_connections == 8
         handler = server.RequestHandlerClass
         rooms = handler.rooms
         assert (rooms.max_rooms, rooms.max_practice, rooms.max_players) == (2, 1, 3)
@@ -424,6 +426,13 @@ def test_public_error_logs_omit_request_and_exception_details(public, capsys, ca
             server.handle_error(None, public.address)
     assert 'RuntimeError' in caplog.text
     assert all(value not in caplog.text for value in [*private.split(), 'Traceback'])
+    caplog.clear()
+    for gone in (BrokenPipeError, TimeoutError):
+        try:
+            raise gone
+        except OSError:
+            server.handle_error(None, public.address)
+    assert not caplog.text
 
 
 def test_public_tick_log_omits_room_code_and_address(public, monkeypatch, now, caplog):
@@ -434,7 +443,119 @@ def test_public_tick_log_omits_room_code_and_address(public, monkeypatch, now, c
         raise RuntimeError(f'127.0.0.1 {room.code}')
 
     monkeypatch.setattr(room, 'tick', fail)
-    with public.rooms.lock:
-        public.rooms._tick(now[0])
+    public.rooms.expire(now[0], tick=True)
     assert room.table.recording_error and caplog.text
     assert room.code not in caplog.text and '127.0.0.1' not in caplog.text
+
+
+@pytest.mark.parametrize('path', ['start', 'room/start'])
+def test_slow_deal_does_not_block_other_tables_or_race_cleanup(public, now, monkeypatch, path):
+    solo = public('practice', {})['token']
+    host = public('rooms', {})['token']
+    slow, fast = (solo, host) if path == 'start' else (host, solo)
+    table = public.rooms.practice[solo] if slow == solo else public.rooms.get(host).table
+    entered, release = threading.Event(), threading.Event()
+    advance = table.advance
+
+    def blocked(*args, **kwargs):
+        entered.set()
+        assert release.wait(3)
+        advance(*args, **kwargs)
+
+    monkeypatch.setattr(table, 'advance', blocked)
+    now[0] += 299
+    public('state', token=fast)
+    with ThreadPoolExecutor(3) as pool:
+        deal = pool.submit(public, path, {}, slow)
+        try:
+            assert entered.wait(1)
+            now[0] += 2
+            pool.submit(public.rooms.expire, now[0], tick=True).result(1)
+            home = pool.submit(public, 'home')
+            state = pool.submit(public, 'state', token=fast)
+            assert home.result(1)['can_start_practice']
+            assert state.result(1)['waiting']
+            assert table in public.rooms.activity
+        finally:
+            release.set()
+        assert deal.result(1)['hand']
+    assert public('state', token=slow)['hand']
+
+
+def test_new_poll_replaces_only_its_own_seat(public, monkeypatch):
+    host = public('rooms', {})
+    guest = public('room/join', {'code': host['room']['code']})
+    room = public.rooms.get(host['token'])
+    path = f"room/state?after={guest['version']}"
+    waiting = threading.Event()
+    wait = room.changed.wait
+
+    def on_wait(timeout):
+        waiting.set()
+        return wait(timeout)
+
+    monkeypatch.setattr(room.changed, 'wait', on_wait)
+    with ThreadPoolExecutor(3) as pool:
+        def poll(player):
+            waiting.clear()
+            result = pool.submit(public, path, token=player['token'])
+            assert waiting.wait(1)
+            return result
+
+        try:
+            other = poll(guest)
+            old = poll(host)
+            new = poll(host)
+            assert old.result(1)['poll_retry']
+            assert public(path + '&passive=1', token=host['token'])['poll_retry']
+            assert not new.done() and not other.done()
+        finally:
+            public('player/name', {'name': '房主'}, host['token'])
+        for result in (new, other):
+            assert result.result(1)['version'] > guest['version']
+
+
+def test_public_headers_and_cache(public):
+    def get(path, **headers):
+        client = HTTPConnection(*public.address, timeout=2)
+        try:
+            client.request('GET', path, headers=headers)
+            reply = client.getresponse()
+            reply.read()
+            assert reply.getheader('X-Content-Type-Options') == 'nosniff'
+            assert reply.getheader('Referrer-Policy') == 'no-referrer'
+            csp = reply.getheader('Content-Security-Policy')
+            assert "frame-ancestors 'none'" in csp and "default-src 'self'" in csp
+            assert 'unsafe-inline' not in csp and 'blob:' in csp and 'data:' in csp
+            return reply.status, reply.getheader('Cache-Control'), reply.getheader('Last-Modified')
+        finally:
+            client.close()
+
+    for path, status in [('/?v=1', 200), ('/index.html', 200), ('/api/home?v=2', 200),
+                         ('/api/state', 400), ('/missing?v=1', 404)]:
+        assert get(path)[:2] == (status, 'no-store')
+    status, cache, modified = get('/app.js')
+    assert (status, cache) == (200, 'no-cache')
+    assert get('/app.js', **{'If-Modified-Since': modified})[:2] == (304, 'no-cache')
+    assert 'private, max-age=31536000, immutable' in get('/app.js?v=wide-44')[1]
+
+
+def test_room_construction_does_not_block_live_tables(public, monkeypatch):
+    token = public('practice', {})['token']
+    construct = web.WebTable
+    entered, release = threading.Event(), threading.Event()
+
+    def slow_room(**kwargs):
+        entered.set()
+        assert release.wait(3)
+        return construct(**kwargs)
+
+    monkeypatch.setattr(web, 'WebTable', slow_room)
+    with ThreadPoolExecutor(2) as pool:
+        room = pool.submit(public, 'rooms', {})
+        try:
+            assert entered.wait(1)
+            assert pool.submit(public, 'state', token=token).result(1)['waiting']
+        finally:
+            release.set()
+        assert room.result(1)['room']['host']

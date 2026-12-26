@@ -117,3 +117,24 @@ test('an expired seat on an open room page reloads into the same invitation', as
   assert.match(invite[1],/失效/);
   assert.equal(saved.size,0);
 });
+
+test('a displaced tab follows room updates without taking the next long poll', async () => {
+  const paths = [], delays = [];
+  const ctx = appContext({
+    state:{version:4, room:{code:'ABCD1234'}}, roomMode:true, pollGeneration:1, busy:false,
+    render() {}, setTimeout(fn, delay) { delays.push(delay); fn(); },
+    async request(path) {
+      paths.push(path);
+      if (paths.length === 3) ctx.roomMode = false;
+      return paths.length === 1 ? {...ctx.state, poll_retry:true}
+        : {version:5, room:ctx.state.room};
+    },
+  });
+  vm.runInContext(source.slice(source.indexOf('async function pollRoom('),
+    source.indexOf('async function roomCommand(')), ctx);
+  await ctx.pollRoom(1);
+  assert.deepEqual(delays, [3000]);
+  assert.equal(ctx.state.version, 5);
+  assert.match(paths[1], /[?&]passive=1/);
+  assert.match(paths[2], /[?&]passive=1/);
+});

@@ -365,6 +365,16 @@ class RoomRegistry:
         self.rooms: dict[str, WebRoom] = {}
         self.memberships: dict[str, str] = {}
         self.lock = threading.Lock()
+        self.stopping = False
+
+    def wake_polls(self) -> None:
+        """Wake current waiters and prevent new waits while the server drains."""
+        with self.lock:
+            self.stopping = True
+            rooms = list(self.rooms.values())
+        for room in rooms:
+            with room.changed:
+                room.changed.notify_all()
 
     def create(self, sid: str, table_factory: Callable[..., WebTable],
                name: str = '', *, player_id: str | None = None) -> WebRoom:

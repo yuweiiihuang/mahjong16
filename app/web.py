@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hmac
+from contextlib import nullcontext, suppress
 from copy import deepcopy
 from dataclasses import asdict
 import html
@@ -13,6 +14,7 @@ import logging
 import math
 import re
 import secrets
+import signal
 import socket
 import sqlite3
 import sys
@@ -1027,6 +1029,12 @@ class WebHandler(SimpleHTTPRequestHandler):
             return
         self.get_api(path)
 
+    def wait_for_room(self, room: WebRoom, sid: str, parameters: dict) -> bool:
+        """Wait under the room condition. Return true for a delayed retry."""
+        if not self.rooms.stopping:
+            room.changed.wait(timeout=20)
+        return False
+
     def get_api(self, path: SplitResult) -> None:
         """Serve a recognized read endpoint."""
         sid = ''
@@ -1088,10 +1096,11 @@ class WebHandler(SimpleHTTPRequestHandler):
                 after = int(parameters.get('after', ['-1'])[0])
                 with room.changed:
                     room.touch(sid)
-                    if after == room.version:
-                        room.changed.wait(timeout=20)
+                    retry = after == room.version and self.wait_for_room(room, sid, parameters)
                     room.touch(sid)
                     data = room.snapshot(sid)
+                    if retry:
+                        data['poll_retry'] = True
                 self.respond(data, sid)
         except PracticeRecoveryBlocked as error:
             self.respond({'error': str(error), 'code': 'practice_recovery_blocked'}, sid, 400)
@@ -1323,8 +1332,89 @@ class WebHandler(SimpleHTTPRequestHandler):
         self.connection.settimeout(30)
 
 
-class PublicServer(ThreadingHTTPServer):
+class WebServer(ThreadingHTTPServer):
+    """Track sockets so shutdown can unblock I/O and wait for active handlers."""
+
+    block_on_close = False  # Track admitted sockets, including failed thread starts.
+    max_connections: int | None = None
+    stopping = False
+
+    def __init__(self, address, handler):
+        self.connections = set()
+        self.connection_lock = threading.Condition()
+        super().__init__(address, handler)
+
+    def process_request(self, request, client_address) -> None:
+        """Reject excess sockets in the accept loop without starting a worker."""
+        with self.connection_lock:
+            if self.stopping or (self.max_connections is not None and
+                                 len(self.connections) >= self.max_connections):
+                request.close()
+                return
+            self.connections.add(request)
+        super().process_request(request, client_address)
+
+    def shutdown_request(self, request) -> None:
+        """Also called by the accept loop when thread creation fails."""
+        with self.connection_lock:
+            self.connections.discard(request)
+            if not self.connections:
+                self.connection_lock.notify_all()
+        super().shutdown_request(request)
+
+    def service_actions(self) -> None:
+        """Exit between accepts so a signal cannot interrupt thread creation."""
+        if self.stopping:
+            raise SystemExit(0)
+
+    def server_close(self) -> None:
+        """Interrupt socket I/O and drain handlers before closing the hand store."""
+        super().server_close()
+        with self.connection_lock:
+            for connection in self.connections:
+                with suppress(OSError):
+                    connection.shutdown(socket.SHUT_RDWR)
+            self.connection_lock.wait_for(lambda: not self.connections)
+
+
+class PublicSocket(socket.socket):
+    """HTTP/1.0 uses one read budget and a separate write budget per connection."""
+
+    write_deadline = None
+
+    def _until(self, deadline: float) -> None:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError
+        self.settimeout(remaining)
+
+    def recv_into(self, buffer, *args) -> int:
+        """Apply the remaining budget on every refill of the buffered request."""
+        self._until(self.read_deadline)
+        return super().recv_into(buffer, *args)
+
+    def sendall(self, data, *args) -> None:
+        """Start timing only once a response is ready, including after a long poll."""
+        if self.write_deadline is None:
+            self.write_deadline = time.monotonic() + 10
+        self._until(self.write_deadline)
+        super().sendall(data, *args)
+
+
+class PublicServer(WebServer):
     """Keep socket addresses and request details out of uncaught error logs."""
+
+    max_connections = 64
+    request_queue_size = 64  # A page load opens many connections at once.
+    request_timeout = 10
+
+    def get_request(self) -> tuple[PublicSocket, tuple]:
+        """Include time spent waiting for the handler thread to run."""
+        connection, address = super().get_request()
+        deadline = time.monotonic() + self.request_timeout
+        client = PublicSocket(self.address_family, fileno=connection.detach())
+        client.read_deadline = deadline
+        return client, address
 
     def __init__(self, address, handler):
         if ':' in address[0]:
@@ -1332,7 +1422,9 @@ class PublicServer(ThreadingHTTPServer):
         super().__init__(address, handler)
 
     def handle_error(self, request, client_address) -> None:
-        logging.error('%s', type(sys.exception()).__name__)
+        error = sys.exception()
+        if not isinstance(error, (ConnectionError, TimeoutError)):  # Clients leave at any time.
+            logging.error('%s', type(error).__name__)
 
 
 class PublicHandler(WebHandler):
@@ -1347,10 +1439,36 @@ class PublicHandler(WebHandler):
     def log_message(self, *args) -> None:
         """Request lines can contain room codes."""
 
+    def end_headers(self) -> None:
+        """Apply the same policy to the page, APIs, static files and HTTP errors."""
+        if getattr(self, '_cache_error', False):
+            self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.send_header('Content-Security-Policy', (
+            "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; "
+            "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"))
+        super().end_headers()
+
+    def send_response(self, code, message=None) -> None:
+        """Only successfully served versioned assets are immutable."""
+        super().send_response(code, message)
+        if getattr(self, '_asset', False) and code in (200, 304):
+            version = parse_qs(urlsplit(self.path).query).get('v')
+            self.send_header('Cache-Control', 'private, max-age=31536000, immutable'
+                             if version else 'no-cache')
+
+    def send_error(self, code, message=None, explain=None) -> None:
+        """Do not cache a failed download, even when its URL is versioned."""
+        self._cache_error = True
+        super().send_error(code, message, explain)
+
     def send_head(self):
         """Identify public mode before the page reads any browser preferences."""
         target = Path(self.translate_path(self.path)).resolve()
         if target not in (WEB_ROOT, WEB_ROOT / 'index.html'):
+            self._asset = True
             return super().send_head()
         page = (WEB_ROOT / 'index.html').read_bytes().replace(b'<html ', b'<html data-public ', 1)
         self.send_response(200)
@@ -1370,6 +1488,11 @@ class PublicHandler(WebHandler):
             raise ValueError('請先建立單人桌。')
         return super().table(expected)
 
+    def wait_for_room(self, room: WebRoom, sid: str, parameters: dict) -> bool:
+        """Keep half the connection budget available to short requests."""
+        limit = getattr(self.server, 'max_connections', PublicServer.max_connections) // 2
+        return self.rooms.poll(room, sid, limit, parameters.get('passive') == ['1'])
+
     def get_api(self, path: SplitResult) -> None:
         self._dispatch(path.path, super().get_api, path)
 
@@ -1387,23 +1510,29 @@ class PublicHandler(WebHandler):
         addresses = (self.headers.get_all(self.client_ip_header, []) if self.client_ip_header
                      else [self.client_address[0]])
         tokens = self.headers.get_all('X-Mahjong16-Token', [])
+        source = source_ip(addresses)
+        code = argument.get('code') if path == '/api/room/join' else None
         try:
-            with self.session_lock:
-                now = time.monotonic()
-                self.rooms.expire(now)
-                previous = self.rooms.validate(tokens)
-                source = source_ip(addresses)
-                self.sid = self.rooms.admit(path, previous, source, now)
+            with self.rooms.operation(tokens, path, source, code) as (previous, self.sid):
+                if getattr(self.server, 'stopping', False):
+                    return
+                if path in ('/api/practice', '/api/new'):
+                    # Stage the session write until the table and its activity can be published.
+                    self.sessions = ({self.sid: self.sessions[self.sid]}
+                                     if self.sid in self.sessions else {})
                 self._dispatching = True
                 dispatch(argument)
                 self._dispatching = False
                 data, status = self._reply
                 del self._reply
-                if path == '/api/room/state':
-                    # Condition.wait releases the registry lock. Expiry wakes all pollers.
-                    self.rooms.validate(tokens)
-                if status == 200:
-                    self.rooms.accepted(path, self.sid, previous, data, source, time.monotonic())
+                with self.rooms.lock:
+                    if path == '/api/room/state':
+                        self.rooms.validate(tokens)
+                    if status == 200:
+                        if path == '/api/practice' and not previous:
+                            self.rooms.practice[self.sid] = self.sessions[self.sid]
+                        self.rooms.accepted(path, self.sid, previous, data, source,
+                                            time.monotonic())
         except PublicError as error:
             data, status = {'error': str(error), 'code': error.code}, error.status
         super().respond(data, '', status)
@@ -1418,7 +1547,7 @@ def public_handler(max_tables: int = 6, max_practice: int = 3, max_players: int 
     class Handler(PublicHandler):
         rooms = registry
         sessions = registry.practice
-        session_lock = registry.lock
+        session_lock = nullcontext()  # PublicRooms.operation already holds the table lock.
 
     Handler.client_ip_header = client_ip_header
     return Handler
@@ -1431,6 +1560,7 @@ def main() -> None:
     parser.add_argument('--host', default='127.0.0.1')
     parser.add_argument('--public', action='store_true',
                         help='Allow anonymous play without cookies or hand records.')
+    parser.add_argument('--max-connections', type=int, default=PublicServer.max_connections)
     parser.add_argument('--max-tables', type=int, default=6)
     parser.add_argument('--max-practice', type=int, default=3)
     parser.add_argument('--max-tables-per-ip', type=int, default=2)
@@ -1447,6 +1577,8 @@ def main() -> None:
         for name in ('access_password_file', 'trusted_identity_issuer', 'record_db'):
             if getattr(args, name) is not None:
                 parser.error('--public cannot be used with --' + name.replace('_', '-'))
+        if args.max_connections < 1:
+            parser.error('--max-connections must be positive')
         if min(args.max_tables, args.max_practice, args.max_players, args.max_tables_per_ip) < 1:
             parser.error('Public table and player limits must be positive.')
         if args.client_ip_header is not None and (
@@ -1475,12 +1607,19 @@ def main() -> None:
         except (OSError, ValueError, sqlite3.Error) as error:
             parser.error(f'Cannot open hand-record database: {error}')
     try:
-        server_type = PublicServer if args.public else ThreadingHTTPServer
+        server_type = PublicServer if args.public else WebServer
         server = server_type((args.host, args.port), handler)
     except OSError:
         if handler.record_store is not None:
             handler.record_store.close()
         raise
+    if args.public:
+        server.max_connections = args.max_connections
+
+    def stop_accepting(signum, frame):
+        server.stopping = True
+
+    signals = {sig: signal.signal(sig, stop_accepting) for sig in (signal.SIGTERM, signal.SIGINT)}
     handler.ai_service = load_advanced_ai()
     server.daemon_threads = False
     stop = threading.Event()
@@ -1491,12 +1630,15 @@ def main() -> None:
         server.serve_forever()
     finally:
         stop.set()
-        scheduler.join()
+        handler.rooms.wake_polls()
         server.server_close()
+        scheduler.join()
         if handler.ai_service is not None:
             handler.ai_service.close()
         if handler.record_store is not None:
             handler.record_store.close()
+        for sig, previous in signals.items():
+            signal.signal(sig, previous)
 
 
 if __name__ == '__main__':
