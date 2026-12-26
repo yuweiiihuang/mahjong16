@@ -5,6 +5,8 @@ from domain.tiles import Tile, flower_ids
 from tests.helpers.tile_pool import TilePool
 from tests.helpers.table import EditableEnv
 
+
+@pytest.mark.rule(id="WALL-END")
 def test_deadwall_fixed_flow():
     # 固定留 16 張：當牆剩下 16 張時，下一家無法摸牌應流局
     env = EditableEnv(
@@ -24,6 +26,8 @@ def test_deadwall_fixed_flow():
     assert done, "三家過牌後，下一家無牌可摸，應流局"
     assert rew == [0, 0, 0, 0], "流局時四席都不增減點數"
 
+
+@pytest.mark.rule(id="WALL-END")
 @pytest.mark.parametrize("mode,wall_len,can_gang", [
     ("fixed", 16, False), ("fixed", 17, True),
     ("gang_plus_one", 17, False), ("gang_plus_one", 18, True),
@@ -80,6 +84,7 @@ def test_claimed_kong_needs_a_replacement_tile(mode, wall_len, can_gang):
         assert env.players[claimer].drawn is not None
 
 
+@pytest.mark.rule(id="WALL-END")
 def test_flower_drawn_as_the_last_tile_is_kept_and_the_hand_is_drawn():
     env = EditableEnv(
         Ruleset(include_flowers=True, dead_wall_mode="fixed", dead_wall_base=16), seed=3,

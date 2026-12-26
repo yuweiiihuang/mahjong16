@@ -39,6 +39,7 @@ HONORS = [Tile.C, Tile.C, Tile.F, Tile.F, Tile.P, Tile.P]
 DULL = [Tile.D5, Tile.D5, Tile.D7, Tile.D7, Tile.D9, Tile.D9, Tile.B1, Tile.B1, Tile.B3, Tile.B3]
 
 
+@pytest.mark.rule(id="GANG-SHANG")
 @pytest.mark.parametrize("draw,replacements,expected", [
     (SPRING, [Tile.B9], True), (Tile.B9, [], False),
 ])
@@ -50,10 +51,12 @@ def test_self_draw_on_a_flower_replacement_is_gang_shang(
     _pass_all(env)
     env.step({"type": "HU"})
     awards = _awards(env)
+    assert env.done and env.phase == "DONE"
     assert env.winner == 1 and "menqing_zimo" in awards
     assert ("gang_shang" in awards) is expected
 
 
+@pytest.mark.rule(id="GANG-SHANG")
 def test_flowers_replaced_in_the_deal_do_not_make_the_dealers_win_gang_shang(monkeypatch):
     env = _env(monkeypatch, {0: READY}, [SPRING], [Tile.B9])
     env.step({"type": "HU"})
@@ -61,6 +64,7 @@ def test_flowers_replaced_in_the_deal_do_not_make_the_dealers_win_gang_shang(mon
     assert "tian_hu" in awards and "gang_shang" not in awards
 
 
+@pytest.mark.rule(id="READY")
 @pytest.mark.parametrize("hand,replacement,expected", [
     pytest.param([Tile.D4, Tile.D5], Tile.P, "tian_ting", id="dealt-ready"),
     pytest.param([Tile.D4, Tile.P], Tile.D5, None, id="ready-only-after-the-replacement"),
@@ -77,6 +81,7 @@ def test_dealers_own_kong_keeps_tian_ting_only_when_dealt_ready(
     assert _awards(env) & {"tian_ting", "di_ting"} == ({expected} if expected else set())
 
 
+@pytest.mark.rule(id="READY")
 def test_dealer_declaring_after_a_claimed_first_discard_gets_no_ready_award(monkeypatch):
     # A claimed discard leaves the river, so an empty river does not mean a first discard.
     env = _env(monkeypatch, {
@@ -96,6 +101,7 @@ def test_dealer_declaring_after_a_claimed_first_discard_gets_no_ready_award(monk
     assert not _awards(env) & {"tian_ting", "di_ting"}
 
 
+@pytest.mark.rule(id="READY")
 @pytest.mark.parametrize("hand,draw,discard,kong_first,win,expected", [
     pytest.param(READY, Tile.D9, Tile.D9, False, Tile.B9, "tian_ting", id="ready-when-dealt"),
     pytest.param(CHOWS + [Tile.B5, Tile.B5, Tile.B7, Tile.D9], Tile.B8, Tile.D9, False, Tile.B9,

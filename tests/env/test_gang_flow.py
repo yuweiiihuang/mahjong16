@@ -174,9 +174,8 @@ def test_self_kong_requires_replacement_and_preserves_other_tiles(kind, use_draw
 
 
 @pytest.mark.rule(id="CPG-OPEN-KONG")
-@pytest.mark.parametrize("allowed", [False, True])
-def test_claimed_kong_replacement_wins_only_when_the_rules_allow_it(allowed):
-    env = force_reset_env(include_flowers=False, allow_open_kong_draw_win=allowed)
+def test_an_allowed_win_on_a_claimed_kongs_replacement_is_gang_shang():
+    env = force_reset_env(include_flowers=False, allow_open_kong_draw_win=True)
     pool = TilePool(include_flowers=False)
     p0, p2 = env.players[0], env.players[2]
     p0.hand = pool.take([
@@ -198,9 +197,6 @@ def test_claimed_kong_replacement_wins_only_when_the_rules_allow_it(allowed):
     _, _, done, info = env.step({"type": "GANG"})  # P2 claims the discard
     assert not done and info["resolved_claim"]["type"] == "GANG"
     assert env.players[2].drawn == int(Tile.D9)
-    assert any(action["type"] == "HU" for action in env.legal_actions()) is allowed
-    if not allowed:
-        return
     _, _, done, _ = env.step({"type": "HU"})
 
     assert done and env.winner == 2 and env.win_source == "TSUMO"

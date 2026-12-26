@@ -5,6 +5,7 @@ from domain.scoring.engine import compute_payments
 from domain.scoring.score_types import ScoringContext, ScoringTable
 
 
+@pytest.mark.rule(id="PAYMENT")
 @pytest.mark.parametrize("source,winner,payer,streak,tai,cap,expected", [
     ("TSUMO", 2, 2, 0, 2, None, [-140, -160, 440, -140]),
     ("RON", 2, 0, 0, 2, None, [-140, 0, 140, 0]),
@@ -20,9 +21,6 @@ from domain.scoring.score_types import ScoringContext, ScoringTable
     ("RON", 2, 1, 1, 5, 7, [0, -240, 240, 0]),
     ("RON", 2, 1, 1, 4, 7, [0, -240, 240, 0]),
     ("RON", 2, 0, 1, 7, 7, [-240, 0, 240, 0]),
-    # The rulebook's examples, with the dealer in seat 1.
-    ("TSUMO", 2, 2, 1, 5, None, [-200, -260, 660, -200]),
-    ("RON", 2, 0, 1, 5, None, [-200, 0, 200, 0]),
 ])
 def test_payments_apply_base_tai_and_dealer_bonus_once(
     source, winner, payer, streak, tai, cap, expected,

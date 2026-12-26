@@ -9,6 +9,7 @@ CHOWS = list(range(15))
 PONGS = [{"type": "PONG", "tiles": [tile] * 3} for tile in range(0, 27, 5)]
 
 
+@pytest.mark.rule(id="WIN")
 @pytest.mark.parametrize(
     "tiles,melds,expected",
     [

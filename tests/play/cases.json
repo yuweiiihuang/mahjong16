@@ -40,6 +40,28 @@
   "PASS",
   {"seat": 1, "flowers": "F1 F2", "drawn": "N"}
  ]},
+{"id": "kong-after-kong",
+ "why": "暗槓補進的牌湊成另一組四張，可以接著槓",
+ "rule": "DEAL",
+ "hands": {"0": "E E E E S S S 1D 2D 3D 4D 5D 6D 7D 9W 9W"},
+ "draws": "8W",
+ "replacements": "S C",
+ "steps": [
+  [0, "ANGANG E"],
+  {"seat": 0, "drawn": "S", "can": ["ANGANG S"]},
+  [0, "ANGANG S"],
+  {"seat": 0, "drawn": "C", "hand": "1D 2D 3D 4D 5D 6D 7D 8W 9W 9W"}
+ ]},
+{"id": "eighth-flower-after-a-kong",
+ "why": "已有七張花，暗槓後補到第八張，立刻八仙過海",
+ "rule": "FLOWER-WIN",
+ "hands": {"0": "F1 F2 F3 F4 F5 F6 F7 E E E E 1D 2D 3D 4D 5D"},
+ "draws": "W",
+ "replacements": "9W 9W 7B 8B 9B 1B N F8",
+ "steps": [
+  [0, "ANGANG E"],
+  {"over": "0 from 0"}
+ ]},
 {"id": "last-tile-can-only-be-won",
  "why": "最後一張摸完，捨牌只能胡",
  "rule": "WALL-END",
@@ -100,6 +122,18 @@
  "draws": "5W",
  "steps": [
   [0, "DISCARD 5W"],
+  [3, "PASS"],
+  [2, "PONG"],
+  {"turn": 2}
+ ]},
+{"id": "pong-beats-an-earlier-chow",
+ "why": "吃先按、碰後按，還是碰優先",
+ "rule": "CLAIM",
+ "hands": {"0": "5D 5D 9D 9D 1D 2D 3D 7D 8D 1B 2B 9W 9W S S W", "1": "4W 6W 1D 1D 4D 4D 7D 7D 1B 1B 5B 5B 8B 8B C C", "2": "5W 5W 2D 2D 6D 6D 8D 8D 3B 3B 6B 6B 9B 9B F F", "3": "6W 7W E E 1D 2D 3D 4D 5D 6D 7D 8D 9D 7B 8B 9B"},
+ "draws": "5W",
+ "steps": [
+  [0, "DISCARD 5W"],
+  [1, "CHI 4W 6W"],
   [3, "PASS"],
   [2, "PONG"],
   {"turn": 2}
