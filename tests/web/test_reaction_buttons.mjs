@@ -372,12 +372,10 @@ test('opponent wins remain visible before settlement at fast pace and in multipl
     'derive wins from the final result even without a display event, and do not repeat');
 });
 
-test('a choice that lets a win go needs 過水, and 返回 takes the place of the pressed button', () => {
-  const node = () => ({dataset:{},setAttribute() {},replaceWith(...others) {
-    target.children.splice(target.children.indexOf(this),1,...others);
-  }});
+test('a choice that lets a win go leaves only 過水 and 返回, with 返回 in place of the pressed button', () => {
+  const node = () => ({dataset:{},style:{},setAttribute() {}});
   const target = {dataset:{},children:[],append(...added) { this.children.push(...added); },
-    replaceChildren() { this.children = []; }};
+    replaceChildren(...added) { this.children = added; }};
   const sent = [];
   const ctx = appContext({
     state:{phase:'REACTION',round:1,rivers:[],hand:[1,1],last_discard:{pid:3,tile:1},
@@ -392,17 +390,23 @@ test('a choice that lets a win go needs 過水, and 返回 takes the place of th
     source.indexOf('function groupTingOptions(')), ctx);
   vm.runInContext(source.slice(source.indexOf('async function perform('),
     source.indexOf('async function newGame(')), ctx);
-  const shown = () => target.children.map(button => button.textContent);
+  const shown = () => target.children.filter(button => button.style.visibility !== 'hidden')
+    .map(button => button.textContent);
+  // Slots counted from the right edge, where the bar is anchored.
+  const slot = text => target.children.length
+    - target.children.findIndex(button => button.textContent === text);
   const press = text => target.children.find(button => button.textContent === text).onclick();
   const colour = () => target.children.find(button => button.textContent === '過水').dataset.action;
   ctx.renderActions();
   press('過');
-  assert.deepEqual(shown(), ['碰','胡','過水','返回']);
+  assert.deepEqual(shown(), ['過水','返回']);
+  assert.equal(slot('返回'), 1);
   assert.equal(colour(), 'PASS');
   press('返回');
   assert.deepEqual(shown(), ['碰','胡','過']);
   press('碰');
-  assert.deepEqual(shown(), ['過水','返回','胡','過']);
+  assert.deepEqual(shown(), ['過水','返回']);
+  assert.equal(slot('返回'), 3, '返回 is where 碰 was');
   assert.equal(colour(), 'PONG', '過水 looks like the choice it stands for');
   assert.deepEqual(sent, []);
   press('過水');
@@ -414,10 +418,19 @@ test('a choice that lets a win go needs 過水, and 返回 takes the place of th
     blocks_win:['DISCARD']};
   ctx.renderActions();
   ctx.perform({type:'DISCARD',tile:4,from:'drawn'});
-  assert.deepEqual(shown(), ['自摸','過水','返回']);
+  assert.deepEqual(shown(), ['過水','返回']);
   assert.equal(colour(), 'PASS');
+  press('返回');
+  assert.deepEqual(shown(), ['自摸']);
+  // 聽 stands for every declaration, so its button names no tile.
+  ctx.state = {...ctx.state,blocks_win:['DISCARD','TING'],
+    legal_actions:[...ctx.state.legal_actions,{type:'TING',tile:4,from:'drawn'}]};
+  ctx.renderActions();
+  press('聽');
+  assert.deepEqual(shown(), ['過水','返回']);
+  assert.equal(slot('返回'), 2, '返回 is where 聽 was');
   ctx.state = {...ctx.state,hand:[2,2]};
   ctx.renderActions();
-  assert.deepEqual(shown(), ['自摸'], 'a new decision drops the question');
+  assert.deepEqual(shown(), ['自摸','聽','過'], 'a new decision drops the question');
   assert.deepEqual(sent, ['PONG']);
 });
