@@ -12,10 +12,10 @@ from app.episode import observation as bot_observation
 from app.web_ai import AdvancedAI, Search, load_advanced_ai
 from app.web_rooms import RoomRegistry, WebRoom
 from bots.neural import MODEL_PATH
-from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import private_state, replay_hand
 from domain.rules.ruleset import Ruleset
 from tests.web.test_record_api import call, server
+from tests.helpers.table import EditableEnv, editable
 
 pytestmark = pytest.mark.usefixtures('seats_in_order')
 
@@ -203,12 +203,11 @@ def test_web_greedy_visibility(monkeypatch, mode):
     def decide(hidden_tile):
         service = Decisions() if mode == 'search_error' else None
         table = WebTable(7, ai_service=service)
-        env = table.env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=False), seed=1710)
+        env = table.env = EditableEnv(Ruleset(randomize_seating_and_dealer=False), seed=549)
         env.reset()
-        table.apply({'type': 'ANGANG', 'tile': 19})
+        table.apply({'type': 'ANGANG', 'tile': 0})
         # Hold the visible position fixed while varying another seat's concealed kong.
         env.players[1].melds = [{'type': 'ANGANG', 'tiles': [hidden_tile] * 4, 'from_pid': None}]
-        env._public_live[hidden_tile] = 0
         if mode != 'standard':
             table.ai_levels[0] = 'advanced'
         if mode == 'degraded':
@@ -229,8 +228,8 @@ def test_web_greedy_visibility(monkeypatch, mode):
         assert action in env.legal_actions(0)
         obs, = observed
         assert 'live_public' not in obs
-        assert obs['melds'][0]['tiles'] == [19] * 4
-        assert obs['melds_all'][0][0]['tiles'] == [19] * 4
+        assert obs['melds'][0]['tiles'] == [0] * 4
+        assert obs['melds_all'][0][0]['tiles'] == [0] * 4
         assert obs['melds_all'][1][0]['tiles'] == [None] * 4
         assert obs['players'][1]['melds'][0]['tiles'] == [None] * 4
         return obs, action
@@ -420,7 +419,7 @@ def test_real_pending_reaction_is_cancelled_by_private_reply_without_progress_le
         room.join('guest')
         room.start('host')
         # A deterministic reaction fixture, using the same engine transition as real play.
-        env = table.env
+        env = editable(table.env)
         env.recorder = None
         env.phase = 'REACTION'
         env.reaction_queue = [1, 2, 3]

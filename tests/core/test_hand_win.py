@@ -1,7 +1,6 @@
+import mahjong16_engine
 import pytest
 
-from domain.rules import Ruleset
-from domain.rules.hands import is_win_16, waits_for_hand_16
 from domain.tiles import Tile
 
 
@@ -32,29 +31,23 @@ PONGS = [{"type": "PONG", "tiles": [tile] * 3} for tile in range(0, 27, 5)]
         pytest.param([Tile.S] * 2, PONGS[:5], True, id="five-open-melds-pair"),
         pytest.param([Tile.S, Tile.W], PONGS[:5], False, id="five-open-melds-no-pair"),
         pytest.param([Tile.S] * 2, PONGS[:6], False, id="six-open-melds"),
-        pytest.param(CHOWS + [Tile.E] * 2, [{"type": "FLOWER", "tiles": [Tile.B9] * 3}],
-                     True, id="unknown-meld-type-ignored"),
-        pytest.param(CHOWS + [Tile.E, -1], [], False, id="negative-id"),
         pytest.param(CHOWS + [Tile.E, 34], [], False, id="flower-id"),
         pytest.param(CHOWS + [Tile.E] * 3, [], False, id="one-tile-too-many"),
     ],
 )
-def test_is_win_16_requires_melds_and_a_pair(tiles, melds, expected):
-    assert is_win_16(tiles, melds, Ruleset(include_flowers=False)) is expected
+def test_a_win_requires_melds_and_a_pair(tiles, melds, expected):
+    assert mahjong16_engine.is_win(tiles, melds) is expected
 
 
 @pytest.mark.parametrize(
-    "hand16,exclude_exhausted,expected",
+    "hand,expected",
     [
         # Waits across the 萬/筒 boundary: 8 and 9 are neighbours by id, not by suit.
-        pytest.param(CHOWS[:12] + [9] + [Tile.E] * 3, True, [9, 12], id="pair-or-edge"),
-        pytest.param(CHOWS + [Tile.E], True, [Tile.E], id="isolated-honor-pair-wait"),
-        # The fifth east only counts when exhausted tiles are kept, as in single-wait scoring.
-        pytest.param(CHOWS[:12] + [Tile.E] * 4, False, [Tile.E], id="fifth-copy-wait"),
-        pytest.param(CHOWS[:12] + [Tile.E] * 4, True, [], id="exhausted-wait-excluded"),
-        pytest.param(CHOWS + [34], True, [], id="flower-in-hand"),
+        pytest.param(CHOWS[:12] + [9] + [Tile.E] * 3, [9, 12], id="pair-or-edge"),
+        pytest.param(CHOWS + [Tile.E], [Tile.E], id="isolated-honor-pair-wait"),
+        pytest.param(CHOWS[:12] + [Tile.E] * 4, [], id="all-four-copies-in-hand"),
+        pytest.param(CHOWS + [34], [], id="flower-in-hand"),
     ],
 )
-def test_waits_for_hand_16(hand16, exclude_exhausted, expected):
-    rules = Ruleset(include_flowers=False)
-    assert waits_for_hand_16(hand16, [], rules, exclude_exhausted=exclude_exhausted) == expected
+def test_waits_leave_out_tiles_that_the_player_holds_four_of(hand, expected):
+    assert mahjong16_engine.waits(hand, []) == expected

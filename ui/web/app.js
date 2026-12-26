@@ -50,9 +50,13 @@ function displayedState() { return replay ? replay.frames[replay.index].state : 
 let state, selected = null, busy = false, playbackFrame = null, tingMode = false;
 let tingPassed = false;
 let autoTingDiscard = localStorage.getItem('mahjong16-auto-ting-discard') !== 'false';
+// Show the waits panel and the 過水 mark. The question before letting a win go always appears.
+let hints = localStorage.getItem('mahjong16-hints') !== 'false';
 let chiMode = localStorage.getItem('mahjong16-chi-mode') === 'tiles' ? 'tiles' : 'groups';
 let chiSelection = null;
 let pendingReaction = null;
+// The choice that lets a win go, until the player confirms it or goes back.
+let winPass = null;
 let aiWaitSince = null;  // When the player started waiting on a pending native search.
 let sound = localStorage.getItem('mahjong16-sound') === 'true';
 let pace = ['fast','natural','relaxed'].includes(localStorage.getItem('mahjong16-pace'))
@@ -103,6 +107,7 @@ function selectHandTile(action) {
     return;
   }
   selected = action;
+  winPass = null;
   renderHand();
   renderActions();
 }
@@ -155,7 +160,7 @@ function person(pid) {
   const name = escapeHtml(names[pid]);
   const bot = replay ? state.replay_humans?.[pid] === false
     : state.room ? (!state.room.members[pid].human || state.room.members[pid].bot_controlled) : pid !== 0;
-  wrap.innerHTML = `<div class="avatar-wrap"><div class="avatar a${pid}">${escapeHtml(Array.from(names[pid])[0])}</div></div><div class="player-info"><strong><span class="player-name" title="${name}">${name}</span></strong><small>${state.totals[pid]} 點</small><span class="player-badges">${state.dealer === pid ? `<span class="dealer" aria-label="莊家${state.dealer_streak ? `，連莊 ${state.dealer_streak}` : '，起莊'}">莊</span>` : ''}${state.players[pid].ting ? '<span class="ting-status" aria-label="已宣告聽牌">聽</span>' : ''}</span></div>`;
+  wrap.innerHTML = `<div class="avatar-wrap"><div class="avatar a${pid}">${escapeHtml(Array.from(names[pid])[0])}</div></div><div class="player-info"><strong><span class="player-name" title="${name}">${name}</span></strong><small>${state.totals[pid]} 點</small><span class="player-badges">${state.dealer === pid ? `<span class="dealer" aria-label="莊家${state.dealer_streak ? `，連莊 ${state.dealer_streak}` : '，起莊'}">莊</span>` : ''}${state.players[pid].ting ? '<span class="ting-status" aria-label="已宣告聽牌">聽</span>' : ''}${pid === 0 && state.win_blocked && hints ? '<span class="ting-status" title="下次摸到不能胡的牌並打出後，才能再胡" aria-label="過水中，暫時不能胡">過水</span>' : ''}</span></div>`;
   if (bot) {
     const degraded = Boolean(state.ai_degraded?.[pid]);
     const indicator = botIndicator({used:true,level:degraded ? 'standard' : state.ai_hand_levels?.[pid] || state.ai_levels?.[pid] || 'unknown',
@@ -302,8 +307,36 @@ $('ting-panel').ontoggle = () => { if (tableView) syncProjection(tableView); };
 function actionButton(text, action, primary=false) {
   const button=document.createElement('button');button.textContent=text;
   button.className=primary?'primary':'';button.disabled=busy;
-  if (action) button.dataset.action = action.type;
+  if (action) { button.dataset.action = action.type; button.choice = action; }
   button.onclick=()=>perform(action);return button;
+}
+function decisionKey() {
+  return JSON.stringify([state.room?.code, state.round, state.phase, state.last_discard,
+    state.rivers, state.hand, state.drawn]);
+}
+// True when the choice has to wait for a second press, because it lets a win go.
+function asksToPassWin(action, proceed) {
+  if (!state.blocks_win?.includes(action.type)
+      || (winPass?.agreed && winPass.action.type === action.type)) return false;
+  winPass = {action, proceed, key:decisionKey()};
+  renderActions(); renderHand();
+  return true;
+}
+function renderWinPass(target) {
+  if (!winPass || winPass.agreed) return;
+  const {action, proceed} = winPass;
+  const agree = actionButton('過水', {type:'PASS'});
+  agree.title = '放掉這次胡牌。下次摸到不能胡的牌並打出後，才能再胡。';
+  // Coloured like the choice that lets the win go. Discarding has no button of its own.
+  if (action.type !== 'DISCARD') agree.dataset.action = action.type;
+  agree.onclick = () => { winPass.agreed = true; proceed(); };
+  const back = actionButton('返回', {type:'PASS'});
+  back.onclick = () => { winPass = null; renderActions(); renderHand(); };
+  // The pressed button becomes 返回 in place, so a double click cannot give the win away.
+  const pressed = [...target.children].find(button => button.choice?.type === action.type
+    && button.choice.tile === action.tile);
+  if (pressed) pressed.replaceWith(agree, back);
+  else target.append(agree, back);
 }
 function canPickChi(action) {
   const picked = chiSelection.picked;
@@ -346,7 +379,7 @@ function renderChiSelection(target) {
     confirm.disabled = busy || !option; panel.append(confirm);
   }
   const cancel = actionButton('取消', null); cancel.className = 'chi-cancel';
-  cancel.onclick = () => { chiSelection = null; renderActions(); renderHand(); };
+  cancel.onclick = () => { chiSelection = null; winPass = null; renderActions(); renderHand(); };
   panel.append(cancel); target.append(panel);
 }
 function renderReactionActions(target, actions, choice = null) {
@@ -361,11 +394,12 @@ function renderReactionActions(target, actions, choice = null) {
       button.setAttribute('aria-pressed', String(type === choice.type));
       if (type === choice.type) button.title = '已選擇，等待裁決';
     } else if (options.length > 1) {
-      button.onclick = () => {
+      const choose = () => {
         chiSelection = {mode:chiMode, options, picked:[],
           key:JSON.stringify([state.room?.code, state.round, state.last_discard, state.rivers])};
         renderActions(); renderHand();
       };
+      button.onclick = () => { if (!asksToPassWin(options[0], choose)) choose(); };
     }
     target.append(button);
   }
@@ -376,6 +410,7 @@ function renderActions(){
   if (replay) { renderReplayControls(); return; }
   const target=$('actions');target.replaceChildren();
   if (!state.legal_actions.some(action => action.type === 'TING')) tingPassed = false;
+  if (winPass && winPass.key !== decisionKey()) winPass = null;
   delete target.dataset.submitted;
   if (chiSelection && (state.phase !== 'REACTION' || state.reaction_choice
       || JSON.stringify([state.room?.code, state.round, state.last_discard, state.rivers]) !== chiSelection.key
@@ -441,6 +476,7 @@ function renderActions(){
   } else {
     renderReactionActions(target, state.legal_actions);
   }
+  renderWinPass(target);
 }
 function uniqueTingOptions(options) {
   const seen = new Set();
@@ -459,7 +495,7 @@ function renderTing() {
   target.replaceChildren();
   const options = uniqueTingOptions(state.ting_options.length
     ? state.ting_options : state.ting_waits.length ? [{waits:state.ting_waits}] : []);
-  target.hidden = Boolean(replay) || !options.length || state.done || Boolean(state.room && !state.room.started);
+  target.hidden = !hints || Boolean(replay) || !options.length || state.done || Boolean(state.room && !state.room.started);
   if (target.hidden) return;
   const header = document.createElement('summary'); header.className = 'ting-heading';
   const label = document.createElement('span'); label.textContent = '聽牌提示';
@@ -624,7 +660,8 @@ async function present(result, previewedAction = null) {
   if (state.done) showResult();
 }
 async function perform(action){
-  if(replay||!action||busy)return;
+  if(replay||!action||busy||asksToPassWin(action,()=>perform(action)))return;
+  winPass = null;
   pendingReaction = state.phase === 'REACTION' ? action : null;
   chiSelection=null;tingMode=false;tingPassed=false;busy=true;renderActions();renderHand();
   const before = state;
@@ -916,6 +953,7 @@ $('settings').onclick=()=>{
         <label class="chi-mode-card"><input type="radio" name="chi-mode" value="groups" ${chiMode==='groups'?'checked':''}><span id="chi-groups-icon" class="chi-mode-graphic" aria-hidden="true"></span><span class="chi-mode-caption">選整組順子</span></label>
         <label class="chi-mode-card"><input type="radio" name="chi-mode" value="tiles" ${chiMode==='tiles'?'checked':''}><span id="chi-tiles-icon" class="chi-mode-graphic" aria-hidden="true"></span><span class="chi-mode-caption">選兩張牌後確認</span></label>
       </fieldset>
+      <label class="setting-row">牌桌提示（聽牌、過水）<input id="hints-setting" type="checkbox" ${hints?'checked':''}></label>
       <label class="setting-row">聽牌後自動出牌<input id="auto-ting-setting" type="checkbox" ${autoTingDiscard?'checked':''} ${state.auto_ting_discard === undefined?'disabled':''}></label>
     </section>
     <section class="settings-section" aria-labelledby="display-settings-heading">
@@ -1054,7 +1092,7 @@ $('settings').onclick=()=>{
       pace:roomMode ? pace : $('pace-setting').value,
       aiLevels:readAiLevels(),
       aiEditable:state.ai_editable,
-      autoTingDiscard:$('auto-ting-setting').checked,
+      autoTingDiscard:$('auto-ting-setting').checked, hints:$('hints-setting').checked,
       chiMode:document.querySelector('input[name="chi-mode"]:checked').value};
     button.disabled = true;
     button.textContent = '儲存中…';
@@ -1079,6 +1117,8 @@ $('settings').onclick=()=>{
     busy = false;
     autoTingDiscard = next.autoTingDiscard;
     chiMode = next.chiMode; chiSelection = null;
+    hints = next.hints;
+    localStorage.setItem('mahjong16-hints', String(hints));
     localStorage.setItem('mahjong16-chi-mode', chiMode);
     localStorage.setItem('mahjong16-auto-ting-discard', String(autoTingDiscard));
     tileFont = next.font;
@@ -1098,6 +1138,7 @@ $('settings').onclick=()=>{
     document.body.classList.toggle('compact', compact);
     selected = null;
     if (tableView) tableView.renderer.shadowMap.enabled = !compact;
+    if (state) { $('me').replaceChildren(person(0)); renderTing(); }
     renderHand();
     if (state) renderActions();
     if ($('save-settings') === button) $('modal').close();

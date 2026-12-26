@@ -29,15 +29,8 @@ if TYPE_CHECKING:
 FORMAT_VERSION = 1
 # Raise this when a recorded hand would play out, be saved or be scored differently.
 # docs/release.md lists what counts; tests/rules_version/ checks it.
-RULES_VERSION = 2
-STATE_FIELDS = (
-    "wall", "discard_pile", "discard_count", "flower_win_type",
-    "n_gang", "reaction_queue", "reaction_idx", "claims", "reaction_responses",
-    "last_discard", "done", "winner", "win_source", "win_tile", "turn_at_win",
-    "win_by_gang_draw", "win_by_qiang_gang", "_recent_gang_draw_pid", "qiang_gang_mode",
-    "pending_kakan", "_public_live", "seat_winds", "opener_pid", "men_feng", "seating_order",
-    "_seat_index", "dealer_pid", "quan_feng", "dealer_streak", "winner_is_dealer", "turn", "phase",
-)
+RULES_VERSION = 3
+SETUP_FIELDS = ("seat_winds", "opener_pid", "men_feng", "quan_feng", "dealer_streak")
 
 
 def _json_copy(value: Any) -> Any:
@@ -87,11 +80,7 @@ def engine_version() -> str:
 
 def private_state(env: Mahjong16Env) -> dict:
     """Return all round state needed to detect replay divergence, without RNG or callbacks."""
-    state = {key: getattr(env, key) for key in STATE_FIELDS}
-    state["players"] = [player.as_dict() for player in env.players]
-    state["flower_sets"] = [sorted(items) for items in env._flower_manager.player_sets]
-    state["flower_union"] = sorted(env._flower_manager.union)
-    return _json_copy(state)
+    return _json_copy({**env.hand.state(), **{key: getattr(env, key) for key in SETUP_FIELDS}})
 
 
 def _settlement(env: Mahjong16Env, table: ScoringTable) -> dict | None:
@@ -144,20 +133,11 @@ class HandRecorder:
         record["final_hash"] = _digest(record["initial_state"])
         self._finish(env)
 
-    def before_step(self, env: Mahjong16Env, action: dict, pid: int | None) -> dict:
+    def before_step(self, env: Mahjong16Env, action: dict, pid: int) -> dict:
         """Freeze the actual actor and order before simultaneous responses are resolved."""
         if not self.records or _digest(private_state(env)) != self.records[-1]["final_hash"]:
             raise ValueError("牌局狀態在紀錄步驟之外被修改。")
-        actor = (env.turn if env.phase == "TURN" else
-                 env.reaction_queue[env.reaction_idx]) if pid is None else pid
-        legal = env.legal_actions(actor)
-        if env.phase == "TURN":
-            valid = _turn_action(action) in [_turn_action(candidate) for candidate in legal]
-        else:
-            valid = action in legal
-        if not valid:
-            raise ValueError("不能記錄非法操作。")
-        return {"seq": len(self.records[-1]["steps"]) + 1, "pid": actor,
+        return {"seq": len(self.records[-1]["steps"]) + 1, "pid": pid,
                 "phase": env.phase, "window": self._window if env.phase == "REACTION" else None,
                 "action": deepcopy(action), "pending_before": env.pending_reactions(),
                 "before_hash": self.records[-1]["final_hash"]}
@@ -194,9 +174,8 @@ def replay_deal(rules: Ruleset, setup: dict, table: ScoringTable) -> Mahjong16En
     from .game_env import Mahjong16Env
 
     class ReplayEnvironment(Mahjong16Env):
-        def _reset_round_state(self) -> None:
-            super()._reset_round_state()
-            self.wall = list(setup["wall"])
+        def _shuffled_wall(self) -> list[int]:
+            return list(setup["wall"])
 
     env = ReplayEnvironment(rules, seed=0)
     for key in ("seat_winds", "opener_pid", "dealer_pid", "quan_feng", "dealer_streak"):
@@ -247,5 +226,5 @@ def replay_hand(document: dict) -> Mahjong16Env:
                 raise ValueError(f"牌譜 {key} 不一致。")
         env.recorder = None
         return env
-    except (KeyError, TypeError, AssertionError, IndexError, AttributeError) as exc:
+    except (KeyError, TypeError, IndexError, AttributeError) as exc:
         raise ValueError(f"無效牌譜：{exc}") from exc

@@ -1,9 +1,11 @@
-from domain import Mahjong16Env
+import pytest
+
 from domain.rules import Ruleset
 from domain.tiles import N_TILES, Tile, flower_ids
+from tests.helpers.table import EditableEnv
 
 def test_reset_and_deal():
-    env = Mahjong16Env(Ruleset(), seed=123)
+    env = EditableEnv(Ruleset(), seed=123)
     obs = env.reset()
     # 每家 16 張手牌
     for i, p in enumerate(env.players):
@@ -24,7 +26,7 @@ def test_reset_and_deal():
     )
 
 def test_discard_then_reaction_window_and_pass_all():
-    env = Mahjong16Env(Ruleset(), seed=123)
+    env = EditableEnv(Ruleset(), seed=123)
     obs = env.reset()
     discards = [a for a in obs["legal_actions"] if a["type"] == "DISCARD"]
     assert discards, "必須要有可丟牌的動作"
@@ -47,7 +49,7 @@ def test_discard_then_reaction_window_and_pass_all():
 
 
 def test_public_live_updates_when_claiming_open_meld():
-    env = Mahjong16Env(Ruleset(), seed=1)
+    env = EditableEnv(Ruleset(), seed=1)
     env.reset()
 
     tile = Tile.W1
@@ -73,7 +75,6 @@ def test_public_live_updates_when_claiming_open_meld():
     env.turn = 0
     env.phase = "TURN"
     env.seating_order = list(range(env.rules.n_players))
-    env._seat_index = {pid: idx for idx, pid in enumerate(env.seating_order)}
     env.dealer_pid = 0
     env.players[0].hand = list(filler)
     env.players[0].drawn = tile
@@ -97,7 +98,7 @@ def test_public_live_updates_when_claiming_open_meld():
 
 
 def test_public_live_updates_on_angang():
-    env = Mahjong16Env(Ruleset(), seed=2)
+    env = EditableEnv(Ruleset(), seed=2)
     env.reset()
 
     tile = Tile.B1
@@ -122,8 +123,8 @@ def test_public_live_updates_on_angang():
 
     env.turn = 0
     env.phase = "TURN"
-    env.players[0].hand = [tile, tile, tile, tile] + filler[: env.rules.initial_hand - 4]
-    env.players[0].drawn = None
+    env.players[0].hand = [tile, tile, tile] + filler[: env.rules.initial_hand - 3]
+    env.players[0].drawn = tile
     env.players[0].melds = []
     env.players[0].river = []
 
@@ -133,52 +134,28 @@ def test_public_live_updates_on_angang():
     assert obs_after_kong["live_public"][tile] == 0
 
 
-def test_flower_ba_xian_triggers_tsumo_win():
-    env = Mahjong16Env(Ruleset(), seed=42)
+@pytest.mark.parametrize("drawer,flower_type,source", [
+    (0, "ba_xian", "TSUMO"), (1, "qi_qiang_yi", "RON"),
+])
+def test_last_flower_ends_the_hand(drawer, flower_type, source):
+    """Seat 0 holds seven flowers: it wins whether it draws the eighth or takes it from seat 1."""
+    env = EditableEnv(Ruleset(randomize_seating_and_dealer=False), seed=42)
     env.reset()
-    # 清空現有花牌並重設追蹤集合
-    for p in env.players:
-        p.flowers = []
-    env._flower_manager.reset()
-    env.flower_win_type = None
-    env.done = False
-    env.phase = "TURN"
-
     flowers = flower_ids()
-    for i, fid in enumerate(flowers):
-        ended = env._register_flower(0, fid)
-        if i < len(flowers) - 1:
-            assert not ended
-            assert not env.done
-        else:
-            assert ended
-    assert env.done
-    assert env.winner == 0
-    assert env.win_source == "TSUMO"
-    assert env.turn_at_win == 0
-    assert env.flower_win_type == "ba_xian"
-    assert env.win_tile == flowers[-1]
-
-
-def test_flower_qi_qiang_triggers_ron_win():
-    env = Mahjong16Env(Ruleset(), seed=43)
-    env.reset()
-    for p in env.players:
-        p.flowers = []
-    env._flower_manager.reset()
-    env.flower_win_type = None
-    env.done = False
-    env.phase = "TURN"
-
-    flowers = flower_ids()
-    # 玩家0 先收集前七朵
-    for fid in flowers[:-1]:
-        assert not env._register_flower(0, fid)
-    # 玩家1 拿到最後一朵 → 玩家0 七搶一
-    assert env._register_flower(1, flowers[-1])
-    assert env.done
-    assert env.winner == 0
-    assert env.win_source == "RON"
-    assert env.turn_at_win == 1
-    assert env.flower_win_type == "qi_qiang_yi"
+    for player in env.players:
+        player.flowers = []
+    env.players[0].flowers = flowers[:-1]
+    env.wall = [tile for tile in env.wall if tile not in flowers] + flowers[-1:]
+    env.turn = (drawer - 1) % 4
+    env.players[env.turn].hand = [27, 28, 29, 30] * 4
+    env.players[env.turn].drawn = 31
+    for player in env.players:
+        if player.id != env.turn:
+            player.hand, player.drawn = [32, 33] * 8, None
+    env.step({"type": "DISCARD", "tile": 31, "from": "drawn"})
+    while env.phase == "REACTION":
+        env.step({"type": "PASS"})
+    assert env.done and env.winner == 0 and env.win_source == source
+    assert env.turn_at_win == drawer
+    assert env.flower_win_type == flower_type
     assert env.win_tile == flowers[-1]

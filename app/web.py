@@ -20,6 +20,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, parse_qsl, unquote, urlencode, urlsplit
 from uuid import uuid4
 
+import mahjong16_engine
+
 from app.web_ai import AdvancedAI, load_advanced_ai
 from app.episode import observation as bot_observation
 from app.web_rooms import RoomRegistry, WebRoom, legal_match, player_name
@@ -32,8 +34,6 @@ from domain.gameplay.recording import replay_hand
 from domain.rules.ruleset import Ruleset
 from bots.greedy import GreedyBotStrategy
 from app.table import TableManager, TableState
-from domain.analysis import visible_count_global
-from domain.rules.hands import waits_for_hand_16
 from domain.scoring.engine import compute_payments, score_with_breakdown
 from domain.scoring.lookup import load_scoring_assets
 from domain.scoring.score_types import ScoringContext, ScoringTable
@@ -408,9 +408,7 @@ class WebTable:
 
     def actor(self) -> int:
         """Return the turn actor or first unanswered seat for sequential clients."""
-        if self.env.phase == 'REACTION':
-            return self.env.reaction_queue[self.env.reaction_idx]
-        return self.env.turn
+        return self.env.actor()
 
     def apply(
         self, action: dict, playback: list | None = None, pid: int | None = None,
@@ -547,9 +545,8 @@ class WebTable:
         """Expose public table state and the selected player's own hand."""
         self.check_recording()
         env = self.env
-        result = deepcopy(env._obs(viewer))
-        # Engine aggregate counts include concealed kongs.
-        result.pop('live_public', None)
+        result = env._obs(viewer)
+        live = result.pop('live_public')
         result.update({
             'auto_ting_discard': self.auto_ting_discard[viewer],
             'waiting': self.waiting,
@@ -568,7 +565,7 @@ class WebTable:
                                                    or self.actor() == viewer) else []),
             'reaction_choice': (deepcopy(env.reaction_responses.get(viewer))
                                 if env.phase == 'REACTION' else None),
-            'reaction_actions': (env._reaction_phase_actions(viewer, include_submitted=True)
+            'reaction_actions': (env.reaction_actions(viewer)
                                  if env.phase == 'REACTION' else []),
             # Reaction eligibility is private; only normal turn actors are public.
             'actor': None if env.done or env.phase == 'REACTION' else self.actor(),
@@ -581,11 +578,12 @@ class WebTable:
             'seat_winds': list(env.seat_winds), 'seating_order': list(env.seating_order),
             'dealer_streak': env.dealer_streak, 'totals': list(self.totals),
             'settlement': self.settlement,
-            'remaining': max(0, len(env.wall) - env._dead_wall_reserved()),
+            'remaining': env.tiles_left(),
             'players': [{'count': len(p.hand) + int(p.drawn is not None),
                          'has_drawn': p.drawn is not None,
-                         'flowers': list(p.flowers), 'melds': deepcopy(p.melds),
-                         'ting': p.declared_ting} for p in env.players],
+                         'flowers': list(p.flowers), 'melds': deepcopy(melds),
+                         'ting': p.declared_ting}
+                        for p, melds in zip(env.players, result['melds_all'])],
         })
         if self.recording_enabled:
             result['session_id'] = self.table_id
@@ -595,32 +593,19 @@ class WebTable:
                 event.pop('waits', None)
                 if event['type'] == 'ANGANG':
                     event.pop('tile', None)
-        for pid, player in enumerate(result['players']):
-            if pid == viewer:
-                continue
-            melds = deepcopy(player['melds'])
-            for meld in melds:
-                if meld['type'] == 'ANGANG':
-                    meld['tiles'] = [None] * len(meld['tiles'])
-            player['melds'] = result['melds_all'][pid] = melds
-        # Unseen counts use only the human hand and public tiles, never the wall or bots.
-        visible = {**result, 'melds_all': [
-            [meld for meld in melds if pid == viewer or meld['type'] != 'ANGANG']
-            for pid, melds in enumerate(result['melds_all'])
-        ]}
 
         def wait_details(waits: list[int]) -> list[dict]:
             return [{'tile': tile, 'unseen': max(
-                0, 4 - visible_count_global(tile, visible) - int(result['drawn'] == tile)
+                0, live[tile] - result['hand'].count(tile) - int(result['drawn'] == tile)
             )} for tile in waits]
 
         result['ting_options'] = [
             {'tile': a['tile'], 'from': a['from'], 'waits': wait_details(a['waits'])}
             for a in result['legal_actions'] if a['type'] == 'TING'
         ]
-        result['ting_waits'] = wait_details(waits_for_hand_16(
-            result['hand'], result['melds'], env.rules
-        )) if not env.done and (result['declared_ting'] or result['drawn'] is None) else []
+        ready = not env.done and (result['declared_ting'] or result['drawn'] is None)
+        result['ting_waits'] = wait_details(
+            mahjong16_engine.waits(result['hand'], result['melds'])) if ready else []
         if env.done:
             # Reveal complete player perspectives only after the hand has finished.
             result['final_hands'] = [

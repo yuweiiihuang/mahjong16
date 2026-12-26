@@ -368,7 +368,7 @@ class PersistentHandRecorder(HandRecorder):
         if not env.done:
             self.persist()
 
-    def before_step(self, env: Mahjong16Env, action: dict, pid: int | None) -> dict:
+    def before_step(self, env: Mahjong16Env, action: dict, pid: int) -> dict:
         if self.failure:
             raise RecordingError('牌譜保存失敗，本桌已暫停；請聯絡管理者。')
         return super().before_step(env, action, pid)

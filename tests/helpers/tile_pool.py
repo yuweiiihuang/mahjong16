@@ -48,8 +48,31 @@ class TilePool:
         return wall
 
 
-def move_tile_to_tail(wall: List[int], tile: int | Tile) -> None:
-    """Move the given tile to the end of the wall (drawn next)."""
+def dealt_wall(
+    hands: dict[int, Iterable[int | Tile]],
+    draws: Iterable[int | Tile],
+    replacements: Iterable[int | Tile] = (),
+    *,
+    flowers: bool = False,
+) -> List[int]:
+    """Arrange a full wall that deals these hands with seat 0 as dealer.
+
+    ``draws`` start with the dealer's 17th tile. ``replacements`` come from the other end for
+    flowers and kongs. Seats left out get the lowest tiles that remain.
+    """
+    pool = TilePool(include_flowers=flowers)
+    dealt = {seat: pool.take(hand) for seat, hand in hands.items()}
+    draws, replacements = pool.take(draws), pool.take(replacements)
+    for seat in range(4):
+        if seat not in dealt:
+            dealt[seat] = pool.take(pool.remaining()[:16])
+    order = [tile for start in range(0, 16, 4) for seat in range(4)
+             for tile in dealt[seat][start:start + 4]]
+    return replacements + pool.remaining() + (order + draws)[::-1]
+
+
+def move_tile_to_front(wall: List[int], tile: int | Tile) -> None:
+    """Move the given tile to the front of the wall (the next replacement)."""
     tid = int(tile)
     if not wall:
         raise ValueError("cannot move tile in an empty wall")
@@ -57,4 +80,4 @@ def move_tile_to_tail(wall: List[int], tile: int | Tile) -> None:
         idx = wall.index(tid)
     except ValueError as exc:  # pragma: no cover - guard against test setup errors where requested tile is not in wall
         raise ValueError(f"tile {tid} not present in wall") from exc
-    wall[idx], wall[-1] = wall[-1], wall[idx]
+    wall[idx], wall[0] = wall[0], wall[idx]

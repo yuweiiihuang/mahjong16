@@ -1,12 +1,12 @@
 """Tests focused on seat assignment and dealer selection logic during reset."""
 
-from domain import Mahjong16Env
 from domain.rules import Ruleset
+from tests.helpers.table import EditableEnv
 
 
 def test_randomized_seating_changes_over_resets():
     """Randomized seating should produce multiple seat permutations and matching dealer."""
-    env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=True), seed=5)
+    env = EditableEnv(Ruleset(randomize_seating_and_dealer=True), seed=5)
 
     seen_orders = set()
     for _ in range(3):
@@ -22,7 +22,7 @@ def test_randomized_seating_changes_over_resets():
 def test_preset_overrides_bypass_randomization():
     """Preset winds, dealer, and round metadata should override randomization switches."""
     rules = Ruleset(randomize_seating_and_dealer=True)
-    env = Mahjong16Env(rules, seed=17)
+    env = EditableEnv(rules, seed=17)
     env.preset_seat_winds = ["W", "N", "E", "S"]
     env.preset_dealer_pid = 2
     env.preset_quan_feng = "S"
@@ -39,14 +39,14 @@ def test_preset_overrides_bypass_randomization():
 
 
 def test_opener_defaults_to_the_east_seat():
-    env = Mahjong16Env(Ruleset(), seed=5)
+    env = EditableEnv(Ruleset(), seed=5)
     env.reset()
     assert env.opener_pid == env.seating_order[0]
     assert env.men_feng == env.seat_winds
 
 
 def test_preset_opener_rotates_men_feng_but_not_seating():
-    env = Mahjong16Env(Ruleset(randomize_seating_and_dealer=False), seed=1)
+    env = EditableEnv(Ruleset(randomize_seating_and_dealer=False), seed=1)
     env.preset_opener_pid = 2
     env.reset()
     assert env.opener_pid == 2

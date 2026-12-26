@@ -12,7 +12,8 @@ from app.web import WebTable
 from domain.gameplay.game_env import Mahjong16Env
 from domain.gameplay.recording import HandRecorder
 from domain.rules.ruleset import Ruleset
-from tests.helpers.tile_pool import TilePool
+from tests.helpers.tile_pool import dealt_wall
+from tests.helpers.table import EditableEnv
 
 pytestmark = pytest.mark.usefixtures('seats_in_order')
 
@@ -48,7 +49,7 @@ def test_completed_web_samples_keep_decision_time_and_source(tmp_path):
 
 
 def test_observation_is_invariant_to_other_players_private_state():
-    env = Mahjong16Env(Ruleset(), seed=7)
+    env = EditableEnv(Ruleset(), seed=7)
     env.reset()
     env.players[1].melds = [{'type': 'ANGANG', 'tiles': [0] * 4, 'from_pid': None}]
     before = player_observation(env, 0)
@@ -56,9 +57,6 @@ def test_observation_is_invariant_to_other_players_private_state():
     env.players[1].drawn = 32 if env.players[1].drawn is not None else None
     env.players[1].melds[0]['tiles'] = [33] * 4
     env.wall.reverse()
-    env._public_live = [0] * 34  # Concealed kongs affect this aggregate: it is not public.
-    env.reaction_responses = {1: {'type': 'HU'}}
-    env.claims = [{'pid': 1, 'type': 'HU'}]
     assert player_observation(env, 0) == before
     assert before['players'][1]['melds'][0]['tiles'] == [None] * 4
     assert not any(key in before for key in (
@@ -69,17 +67,8 @@ def test_observation_is_invariant_to_other_players_private_state():
 
 
 def _recorded_dealer(monkeypatch):
-    pool = TilePool()
     hand = [0] * 3 + [1] * 3 + [2] * 3 + [3] * 3 + [4] * 3 + [8]
-    pool.take(hand + [0])
-    remaining = pool.remaining()
-    hands = [hand] + [remaining[index:index + 16] for index in (0, 16, 32)]
-    pool = TilePool()
-    for tiles in hands:
-        pool.take(tiles)
-    pool.take([0])
-    draws = [hands[pid][index] for index in range(16) for pid in range(4)] + [0]
-    wall = pool.remaining() + list(reversed(draws))
+    wall = dealt_wall({0: hand}, [0])
     monkeypatch.setattr('domain.table.deal.full_wall', lambda *_: list(wall))
     recorder = HandRecorder()
     env = Mahjong16Env(Ruleset(include_flowers=False,

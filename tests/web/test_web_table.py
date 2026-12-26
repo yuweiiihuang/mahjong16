@@ -3,6 +3,7 @@ import json
 
 import pytest
 from app.web import WebTable
+from tests.helpers.table import editable
 
 pytestmark = pytest.mark.usefixtures('seats_in_order')
 
@@ -79,7 +80,7 @@ def test_playback_is_ordered_immutable_and_does_not_change_gameplay():
 
 def test_practice_redacts_concealed_kongs_and_bot_waits_without_mutating_engine():
     table = WebTable(42)
-    table.env.players[1].melds = [{'type': 'ANGANG', 'tiles': [0] * 4}]
+    editable(table.env).players[1].melds = [{'type': 'ANGANG', 'tiles': [0] * 4}]
     table.events = [{'pid': 1, 'type': 'ANGANG', 'tile': 0},
                     {'pid': 2, 'type': 'TING', 'tile': 9, 'waits': [1, 2]}]
     frames = []

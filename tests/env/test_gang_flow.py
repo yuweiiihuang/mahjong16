@@ -1,23 +1,25 @@
 from __future__ import annotations
 
+import mahjong16_engine
 import pytest
 
 from domain import Mahjong16Env
 from domain.rules import Ruleset
 from domain.tiles import Tile
-from tests.helpers.tile_pool import TilePool, move_tile_to_tail
+from tests.helpers.tile_pool import TilePool, move_tile_to_front
 from domain.scoring.lookup import load_scoring_assets
 from domain.scoring.score_types import ScoringContext
 from domain.scoring.engine import compute_payments, score_with_breakdown
-from domain.rules.hands import is_win_16
+from tests.helpers.table import EditableEnv
 
 
-def force_reset_env(include_flowers: bool = False) -> Mahjong16Env:
-    env = Mahjong16Env(
+def force_reset_env(include_flowers: bool = False, **rules) -> Mahjong16Env:
+    env = EditableEnv(
         Ruleset(
             include_flowers=include_flowers,
             rule_profile="common",
             randomize_seating_and_dealer=False,
+            **rules,
         ),
         seed=0,
     )
@@ -110,9 +112,9 @@ def test_angang_cannot_be_robbed():
         Tile.D1, Tile.D2, Tile.D3, Tile.D4, Tile.D5, Tile.D6,
         Tile.B1, Tile.B1, Tile.W4, Tile.W5,
     ])
-    assert is_win_16(p1.hand + [int(Tile.W6)], [], env.rules)
+    assert mahjong16_engine.is_win(p1.hand + [int(Tile.W6)], [])
     env.wall = pool.remaining()
-    move_tile_to_tail(env.wall, Tile.D9)
+    move_tile_to_front(env.wall, Tile.D9)
 
     env.step({"type": "ANGANG", "tile": int(Tile.W6)}, pid=0)
 
@@ -144,12 +146,12 @@ def test_self_kong_requires_replacement_and_preserves_other_tiles(kind, use_draw
         player.hand = retained[:-1] + kong_tiles
         player.drawn = retained[-1]
     env.wall = pool.remaining()
-    move_tile_to_tail(env.wall, Tile.D9)
+    move_tile_to_front(env.wall, Tile.D9)
     kong = {"type": kind, "tile": int(Tile.W6)}
     if exhausted:
         env.wall = env.wall[:env.rules.dead_wall_base]
         assert kong not in env.legal_actions()
-        with pytest.raises(AssertionError):
+        with pytest.raises(ValueError):
             env.step(kong, pid=0)
         return
 
@@ -171,8 +173,10 @@ def test_self_kong_requires_replacement_and_preserves_other_tiles(kind, use_draw
     assert player.river == [int(Tile.D9)]
 
 
-def test_claimed_kong_replacement_win_is_scored_as_gang_shang():
-    env = force_reset_env(include_flowers=False)
+@pytest.mark.rule(id="CPG-OPEN-KONG")
+@pytest.mark.parametrize("allowed", [False, True])
+def test_claimed_kong_replacement_wins_only_when_the_rules_allow_it(allowed):
+    env = force_reset_env(include_flowers=False, allow_open_kong_draw_win=allowed)
     pool = TilePool(include_flowers=False)
     p0, p2 = env.players[0], env.players[2]
     p0.hand = pool.take([
@@ -187,14 +191,16 @@ def test_claimed_kong_replacement_win_is_scored_as_gang_shang():
         Tile.D4, Tile.D5, Tile.D6, Tile.D7, Tile.D8, Tile.E, Tile.E,
     ])
     env.wall = pool.remaining()
-    move_tile_to_tail(env.wall, Tile.D9)
+    move_tile_to_front(env.wall, Tile.D9)
 
     env.step({"type": "DISCARD", "tile": int(Tile.W5), "from": "hand"})
     env.step({"type": "PASS"})  # P1
     _, _, done, info = env.step({"type": "GANG"})  # P2 claims the discard
     assert not done and info["resolved_claim"]["type"] == "GANG"
     assert env.players[2].drawn == int(Tile.D9)
-    assert any(action["type"] == "HU" for action in env.legal_actions())
+    assert any(action["type"] == "HU" for action in env.legal_actions()) is allowed
+    if not allowed:
+        return
     _, _, done, _ = env.step({"type": "HU"})
 
     assert done and env.winner == 2 and env.win_source == "TSUMO"

@@ -10,26 +10,22 @@ SOURCES = ('human', 'bot', 'auto_pass', 'auto_ting', 'unknown')
 
 
 def player_observation(env: Mahjong16Env, pid: int) -> dict:
-    """Whitelist decision-time information; mask other seats' concealed kong identities."""
+    """Whitelist decision-time information; the engine hides other seats' concealed kongs."""
     raw = env._obs(pid)
     observation = {key: deepcopy(raw[key]) for key in (
         'player', 'phase', 'hand', 'drawn', 'flowers', 'melds', 'declared_ting',
-        'blocked_discards', 'rivers', 'n_remaining', 'last_discard',
+        'blocked_discards', 'win_blocked', 'blocks_win', 'rivers', 'rivers_from_drawn',
+        'n_remaining', 'last_discard',
     )}
     players = []
     for seat, player in enumerate(env.players):
-        melds = deepcopy(player.melds)
-        if seat != pid:
-            for meld in melds:
-                if meld['type'] == 'ANGANG':
-                    meld['tiles'] = [None] * len(meld['tiles'])
         players.append({
             'count': len(player.hand) + int(player.drawn is not None),
             'has_drawn': player.drawn is not None, 'flowers': list(player.flowers),
-            'melds': melds, 'declared_ting': player.declared_ting,
+            'melds': raw['melds_all'][seat], 'declared_ting': player.declared_ting,
         })
     observation.update({
-        'players': players, 'legal_actions': deepcopy(env.legal_actions(pid)),
+        'players': players, 'legal_actions': deepcopy(raw['legal_actions']),
         'dealer': env.dealer_pid, 'quan_feng': env.quan_feng,
         'seat_winds': list(env.seat_winds), 'dealer_streak': env.dealer_streak,
         # 門風 scoring uses the per-hand wall opener, not the fixed seat_winds; both are public.

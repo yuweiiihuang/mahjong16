@@ -1,7 +1,9 @@
-//! Rules engine for Taiwanese 16-tile mahjong. It checks a table's settings, scores winning
-//! hands and works out who pays.
+//! Rules engine for Taiwanese 16-tile mahjong. It checks a table's settings, plays a hand,
+//! scores the win and works out who pays.
 
+mod hand;
 mod payments;
+mod play;
 mod rules;
 mod score;
 mod shape;
@@ -36,14 +38,7 @@ fn wind(name: &str) -> PyResult<u8> {
 }
 
 fn meld((kind, tiles): &(String, Vec<u8>)) -> PyResult<(Kind, u8)> {
-    let kind = match kind.as_str() {
-        "CHI" => Kind::Chi,
-        "PONG" => Kind::Pong,
-        "GANG" => Kind::Gang,
-        "ANGANG" => Kind::Angang,
-        "KAKAN" => Kind::Kakan,
-        _ => return Err(bad(format!("unknown meld {kind:?}"))),
-    };
+    let kind = play::meld_kind(kind)?;
     let first = tiles
         .iter()
         .copied()
@@ -209,14 +204,19 @@ fn mahjong16_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add(
         "SOURCE",
         concat!(
+            include_str!("hand.rs"),
             include_str!("lib.rs"),
             include_str!("payments.rs"),
+            include_str!("play.rs"),
             include_str!("rules.rs"),
             include_str!("score.rs"),
             include_str!("shape.rs")
         ),
     )?;
     m.add("PROFILE_SETTINGS", rules::profile_settings())?;
+    m.add_class::<play::PyHand>()?;
+    m.add_function(wrap_pyfunction!(play::is_win, m)?)?;
+    m.add_function(wrap_pyfunction!(play::waits, m)?)?;
     m.add_function(wrap_pyfunction!(resolve_rules, m)?)?;
     m.add_function(wrap_pyfunction!(check_tai, m)?)?;
     m.add_function(wrap_pyfunction!(award_values, m)?)?;

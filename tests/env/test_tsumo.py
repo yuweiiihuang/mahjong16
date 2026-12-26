@@ -1,6 +1,6 @@
-from domain import Mahjong16Env
 from domain.rules import Ruleset
 from domain.tiles import Tile
+from tests.helpers.table import EditableEnv
 
 
 def _make_tsumo_hand() -> tuple[list[int], int]:
@@ -28,7 +28,7 @@ def test_tsumo_basic():
         dead_wall_mode="fixed",
         dead_wall_base=16,
     )
-    env = Mahjong16Env(rules, seed=0)
+    env = EditableEnv(rules, seed=0)
     env.reset()
 
     # 直接設定可自摸的局面
