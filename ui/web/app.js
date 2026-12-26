@@ -50,6 +50,8 @@ function displayedState() { return replay ? replay.frames[replay.index].state : 
 let state, selected = null, busy = false, playbackFrame = null, tingMode = false;
 let tingPassed = false;
 let autoTingDiscard = localStorage.getItem('mahjong16-auto-ting-discard') !== 'false';
+// Show the waits panel and the 過水 mark. The question before letting a win go always appears.
+let hints = localStorage.getItem('mahjong16-hints') !== 'false';
 let chiMode = localStorage.getItem('mahjong16-chi-mode') === 'tiles' ? 'tiles' : 'groups';
 let chiSelection = null;
 let pendingReaction = null;
@@ -158,7 +160,7 @@ function person(pid) {
   const name = escapeHtml(names[pid]);
   const bot = replay ? state.replay_humans?.[pid] === false
     : state.room ? (!state.room.members[pid].human || state.room.members[pid].bot_controlled) : pid !== 0;
-  wrap.innerHTML = `<div class="avatar-wrap"><div class="avatar a${pid}">${escapeHtml(Array.from(names[pid])[0])}</div></div><div class="player-info"><strong><span class="player-name" title="${name}">${name}</span></strong><small>${state.totals[pid]} 點</small><span class="player-badges">${state.dealer === pid ? `<span class="dealer" aria-label="莊家${state.dealer_streak ? `，連莊 ${state.dealer_streak}` : '，起莊'}">莊</span>` : ''}${state.players[pid].ting ? '<span class="ting-status" aria-label="已宣告聽牌">聽</span>' : ''}${pid === 0 && state.win_blocked ? '<span class="ting-status" title="下次摸到不能胡的牌並打出後，才能再胡" aria-label="過水中，暫時不能胡">過水</span>' : ''}</span></div>`;
+  wrap.innerHTML = `<div class="avatar-wrap"><div class="avatar a${pid}">${escapeHtml(Array.from(names[pid])[0])}</div></div><div class="player-info"><strong><span class="player-name" title="${name}">${name}</span></strong><small>${state.totals[pid]} 點</small><span class="player-badges">${state.dealer === pid ? `<span class="dealer" aria-label="莊家${state.dealer_streak ? `，連莊 ${state.dealer_streak}` : '，起莊'}">莊</span>` : ''}${state.players[pid].ting ? '<span class="ting-status" aria-label="已宣告聽牌">聽</span>' : ''}${pid === 0 && state.win_blocked && hints ? '<span class="ting-status" title="下次摸到不能胡的牌並打出後，才能再胡" aria-label="過水中，暫時不能胡">過水</span>' : ''}</span></div>`;
   if (bot) {
     const degraded = Boolean(state.ai_degraded?.[pid]);
     const indicator = botIndicator({used:true,level:degraded ? 'standard' : state.ai_hand_levels?.[pid] || state.ai_levels?.[pid] || 'unknown',
@@ -491,7 +493,7 @@ function renderTing() {
   target.replaceChildren();
   const options = uniqueTingOptions(state.ting_options.length
     ? state.ting_options : state.ting_waits.length ? [{waits:state.ting_waits}] : []);
-  target.hidden = Boolean(replay) || !options.length || state.done || Boolean(state.room && !state.room.started);
+  target.hidden = !hints || Boolean(replay) || !options.length || state.done || Boolean(state.room && !state.room.started);
   if (target.hidden) return;
   const header = document.createElement('summary'); header.className = 'ting-heading';
   const label = document.createElement('span'); label.textContent = '聽牌提示';
@@ -949,6 +951,7 @@ $('settings').onclick=()=>{
         <label class="chi-mode-card"><input type="radio" name="chi-mode" value="groups" ${chiMode==='groups'?'checked':''}><span id="chi-groups-icon" class="chi-mode-graphic" aria-hidden="true"></span><span class="chi-mode-caption">選整組順子</span></label>
         <label class="chi-mode-card"><input type="radio" name="chi-mode" value="tiles" ${chiMode==='tiles'?'checked':''}><span id="chi-tiles-icon" class="chi-mode-graphic" aria-hidden="true"></span><span class="chi-mode-caption">選兩張牌後確認</span></label>
       </fieldset>
+      <label class="setting-row">牌桌提示（聽牌、過水）<input id="hints-setting" type="checkbox" ${hints?'checked':''}></label>
       <label class="setting-row">聽牌後自動出牌<input id="auto-ting-setting" type="checkbox" ${autoTingDiscard?'checked':''} ${state.auto_ting_discard === undefined?'disabled':''}></label>
     </section>
     <section class="settings-section" aria-labelledby="display-settings-heading">
@@ -1087,7 +1090,7 @@ $('settings').onclick=()=>{
       pace:roomMode ? pace : $('pace-setting').value,
       aiLevels:readAiLevels(),
       aiEditable:state.ai_editable,
-      autoTingDiscard:$('auto-ting-setting').checked,
+      autoTingDiscard:$('auto-ting-setting').checked, hints:$('hints-setting').checked,
       chiMode:document.querySelector('input[name="chi-mode"]:checked').value};
     button.disabled = true;
     button.textContent = '儲存中…';
@@ -1112,6 +1115,8 @@ $('settings').onclick=()=>{
     busy = false;
     autoTingDiscard = next.autoTingDiscard;
     chiMode = next.chiMode; chiSelection = null;
+    hints = next.hints;
+    localStorage.setItem('mahjong16-hints', String(hints));
     localStorage.setItem('mahjong16-chi-mode', chiMode);
     localStorage.setItem('mahjong16-auto-ting-discard', String(autoTingDiscard));
     tileFont = next.font;
@@ -1131,6 +1136,7 @@ $('settings').onclick=()=>{
     document.body.classList.toggle('compact', compact);
     selected = null;
     if (tableView) tableView.renderer.shadowMap.enabled = !compact;
+    if (state) { $('me').replaceChildren(person(0)); renderTing(); }
     renderHand();
     if (state) renderActions();
     if ($('save-settings') === button) $('modal').close();

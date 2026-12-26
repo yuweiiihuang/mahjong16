@@ -93,6 +93,10 @@ for (const declared of [false, true]) test(`ting hints remain visible during pla
   ctx.playbackFrame = null;
   ctx.renderTing();
   assert.equal(panel.hidden, false);
+  ctx.hints = false;
+  ctx.renderTing();
+  assert.equal(panel.hidden, true, 'the setting turns hints off');
+  ctx.hints = true;
   ctx.state.done = true;
   ctx.renderTing();
   assert.equal(panel.hidden, true);

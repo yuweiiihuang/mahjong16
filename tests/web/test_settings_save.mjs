@@ -36,7 +36,8 @@ test('settings save syncs preferences, preserves newer dialogs and restores cont
     const nodes = {
       'save-settings': {}, 'tile-font-setting': {value:'mahjong-jp'},
       'sound-setting': {checked:false}, 'flat-setting': {checked:false},
-      'auto-ting-setting': {checked:false},
+      'auto-ting-setting': {checked:false}, 'hints-setting': {checked:false},
+      me:{replaceChildren() {}},
       'pace-setting': {value:roomMode ? 'shared' : 'natural'}, modal:{close() { closed++; }},
     };
     const context = vm.createContext({
@@ -49,7 +50,7 @@ test('settings save syncs preferences, preserves newer dialogs and restores cont
       },
       localStorage:{setItem:(key,value) => stored.set(key,value)},
       document:{querySelector:() => ({value:'tiles'}), querySelectorAll:() => [], body:{classList:{toggle() {}}}},
-      updateSound() {}, renderHand() {}, renderActions() {}, toast:message => messages.push(message),
+      updateSound() {}, renderHand() {}, person() {}, renderTing() {}, renderActions() {}, toast:message => messages.push(message),
       busy:false, request:async (path,body) => {
         requests.push({path,auto_ting_discard:body.auto_ting_discard});
         if (failure === 'request') throw new Error('request failed');
@@ -88,6 +89,7 @@ test('settings save syncs preferences, preserves newer dialogs and restores cont
     assert.equal(stored.get('mahjong16-tile-font'), 'mahjong-jp');
     assert.equal(stored.get('mahjong16-pace'), roomMode ? 'fast' : 'natural');
     assert.equal(stored.get('mahjong16-auto-ting-discard'), 'false');
+    assert.equal(stored.get('mahjong16-hints'), 'false');
     assert.equal(stored.get('mahjong16-chi-mode'), 'tiles');
   }
 });
