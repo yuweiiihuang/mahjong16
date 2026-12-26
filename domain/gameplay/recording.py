@@ -42,18 +42,6 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def _turn_action(action: dict) -> dict:
-    """Compare turn semantics without optional display fields, using engine defaults."""
-    result = dict(action)
-    if result.get("type") in ("DISCARD", "TING"):
-        result.setdefault("from", "hand")
-    if result.get("type") == "TING":
-        result.pop("waits", None)
-    if result.get("type") == "HU":
-        result.setdefault("source", "TSUMO")
-    return result
-
-
 def is_compatible(record: Mapping[str, Any]) -> bool:
     """Tell whether a record, or its stored summary, was made under the current rules.
 
