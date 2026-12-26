@@ -26,6 +26,9 @@ site/
 *.egg-info/
 pip-wheel-metadata/
 
+# 本機設定
+.env
+
 # 虛擬環境
 .venv/
 venv/

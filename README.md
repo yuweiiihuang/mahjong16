@@ -36,13 +36,22 @@ MAHJONG_PASSWORD_FILE="/absolute/path/to/access-password.txt"
 MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.3.0
 ```
 
+在原生 Linux 上，容器以 UID 10001 讀取通行碼檔，啟動前先設定權限。Docker Desktop 不需要這一步，
+rootless Docker 的設定見 [Docker 牌桌指南](docs/docker.md#安裝與啟動)。
+
+```sh
+sudo chown 10001 /absolute/path/to/access-password.txt
+sudo chmod 600 /absolute/path/to/access-password.txt
+```
+
+下載映像並啟動。
+
 ```sh
 docker compose pull web
 docker compose up -d --no-build --wait web
 ```
 
 啟動後，在本機開啟 [http://localhost:8000](http://localhost:8000) 並輸入通行碼。
-原生 Linux 須先設定通行碼檔的讀取權限，見 [Docker 牌桌指南](docs/docker.md#安裝與啟動)。
 
 ### 直接用 Python 執行
 
@@ -99,7 +108,7 @@ Windows 原生環境還沒測過。用 [Docker](docs/docker.md) 執行就不必�
 - 跑多局或整將用 `app.session.SessionService`。傳入引擎、桌次管理、各座位策略和計分設定後，
   `run()` 會跑完對局並回傳逐局摘要。無介面呼叫可省略桌面、摘要和進度 adapter。
 
-用相同的 seed 和場規可以重現同一個開局。
+用相同的 seed 和場規可以重現同一個開局。`HandEpisode` 不擲骰，固定由東位開門。
 
 ```python
 from app.episode import HandEpisode

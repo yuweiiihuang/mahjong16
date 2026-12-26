@@ -26,8 +26,14 @@ MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.3.0
 映像包含標準與[進階](advanced-ai.md)電腦對手，不需另外設定。
 
 在原生 Linux 上使用一般的 rootful Docker 時，容器以 UID 10001 讀取通行碼檔。
-可以把檔案所有者設為 10001，權限設為 `0600`。若用 rootless Docker 或啟用了 UID 映射，
-按映射後的主機 UID 設定讀取權限。
+把檔案所有者設為 10001，權限設為 `0600`：
+
+```sh
+sudo chown 10001 /absolute/path/to/access-password.txt
+sudo chmod 600 /absolute/path/to/access-password.txt
+```
+
+若用 rootless Docker 或啟用了 UID 映射，按映射後的主機 UID 設定讀取權限。
 
 ```sh
 docker compose pull web
@@ -70,7 +76,7 @@ Compose 預設只把牌桌開在 Docker 主機的 `127.0.0.1`。要讓朋友從�
 
 先看新版的[變更紀錄](../CHANGELOG.md)，確認規則有沒有變、舊局能不能續打、能不能退回。
 換版前先備份，記下目前的版本，等玩家打完再更新。接著切到新版的設定檔，把 `.env` 的 `MAHJONG_IMAGE`
-改成同一版，再下載並啟動。
+改成同一版，再下載並啟動。以下以更新到 `v0.4.0` 為例，請換成要安裝的版本。
 
 ```sh
 git fetch --tags
