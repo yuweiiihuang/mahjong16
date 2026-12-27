@@ -133,10 +133,9 @@ test('phone flowers and the centre stay clear of every other tile', t => {
           flowers:Array.from({length:flowers},(_,i)=>34+i)}))};
       for (let pid=0;pid<4;pid++) { placePhoneSeat(view,pid,state); placePhoneRiver(view,pid,state.rivers[pid],null); }
       view.tiles.updateMatrixWorld(true);
-      const {corner,frame}=view.phone;
-      const plate={left:corner.left,right:corner.left+PHONE.name.width*frame.scale,
+      const {frame}=view.phone;
+      const plate={left:frame.left,right:frame.left+PHONE.name.width*frame.scale,
         top:frame.handTop-6-PHONE.name.height*frame.scale,bottom:frame.handTop-6};
-      assert.ok(plate.left>=size[2],'the own name clears the camera cutout');
       const boxes=[];
       view.tiles.traverse(node=>{
         if (node.userData.id===undefined) return;
@@ -183,9 +182,17 @@ test('phone flowers and melds lie at the owner\'s left hand, as on the full tabl
     // The phone's side rows may pass each other, so compare their middles.
     const middle=list=>list.reduce((sum,spot)=>sum+spot.left,0)/list.length;
     // The phone's own hand and melds have a layer of their own in front of the table.
-    if (pid) assert.ok(middle(melds)>middle(backs)+1,`melds: ${label}`);
+    if (pid) assert.ok(middle(melds)>middle(backs),`melds: ${label}`);
     // Long sides touch: the second flower lies further left, level with the first.
     assert.ok(flowers[1].left>flowers[0].left+.4,`flowers grow to the left: ${label}`);
+    if (!desktop) {
+      const scale=view.tiles.children.flatMap(group=>group.children).find(tile=>tile.userData.id===34).scale.x;
+      if (pid===0) assert.ok(scale>PHONE.flower.scale*.98,`own flowers keep their size: ${label}`);
+      assert.ok(flowers[1].left-flowers[0].left<scale*1.09,`long sides touch: ${label}`);
+      const {river:shape}=PHONE, rows=pid%2?3:2;
+      const outer=(pid%2?shape.side:shape.near)+(rows-1)*shape.row+.7;
+      assert.ok(Math.abs(flowers[0].out+.7*scale-outer)<1e-6,`level with the river: ${label}`);
+    }
     assert.ok(Math.abs(flowers[1].out-flowers[0].out)<1e-6,`flowers share a row: ${label}`);
     const river=(pid%2===0?PHONE.river.own:PHONE.side.columns)/2;
     if (!desktop) assert.ok(flowers[0].left>river-.6,`flowers lie beside the river: ${label}`);

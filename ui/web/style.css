@@ -641,7 +641,10 @@ main{height:100%;padding:0}
  .seat-person .player-info{max-width:none}
  .seat-person .player-name{max-width:5em}
  .my-heading{left:var(--phone-left,8px)}
- .my-heading .no-avatar .avatar-wrap{display:none}
+ .my-heading .no-avatar{position:relative}
+ .my-heading .no-avatar .avatar-wrap{position:absolute;inset:0;opacity:0}
+ .my-heading .no-avatar .avatar{width:100%;height:100%}
+ .my-heading .no-avatar:focus-within{outline:2px solid var(--focus-on-felt);outline-offset:2px}
  .action-bar{left:auto;right:var(--phone-right,8px)}
  #actions{flex-wrap:nowrap}
  #actions .phone-invite{display:block}

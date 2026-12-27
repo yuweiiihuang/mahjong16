@@ -13,7 +13,7 @@ export const PHONE = {
   side: { x: 10.8, near: 4.5, columns: 5, shift: { 1: -.5, 3: -.15 }, meldPitch: 3.45 },
   back: .76, sideBack: .72, meld: .8, meldPitch: 3.255, gap: .35, center: 1.1,
   flower: { scale: .7, pitch: .756 },
-  name: { width: 102, height: 38 }, // most the own name plate takes, in pixels before scaling
+  name: { width: 104, height: 38 }, // most the own name plate takes, in pixels before scaling
 };
 const ANGLES = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 const TILT = .36, SLOTS = 17, TILE_ASPECT = 1.4, OWN_MELD = .92;
@@ -51,10 +51,11 @@ export function fitPhoneCamera(camera, width, height, safe, frame, replaying = f
   const room = frame.handTop - (replaying ? controls : 5) - 2 - top;
   // Keep side rows clear of the camera cutout, which ends just inside the safe inset.
   const edge = safe.left ? safe.left * .95 : 3;
-  // The left row ends with standing backs at the near end, whose tops reach furthest out.
+  // The tops of the standing backs at the near end of the left row reach further out, but may
+  // stand beside the cutout.
   const row = PHONE.side, side = point(row.x + 1.28, 0, row.near);
   const back = point(row.x + 1.28, PHONE.sideBack * TILE_ASPECT, row.near);
-  const zoom = Math.min((width / 2 - edge) / (back.x - width / 2),
+  const zoom = Math.min((width / 2 - edge) / (side.x - width / 2), (width / 2 - 1) / (back.x - width / 2),
     room / (Math.max(own, side.y) - far));
   const slack = room - (Math.max(own, side.y) - far) * zoom;
   camera.setViewOffset(width, height, width / 2 - width / 2 / zoom,
@@ -66,18 +67,15 @@ export function fitPhoneCamera(camera, width, height, safe, frame, replaying = f
   return rowFar;
 }
 
-/** The own name in the lower left: `left` in pixels, beside the standing backs of the left seat;
- * `rowNear`, where that seat's melds end above it; and `flowers`, where the own flowers may start. */
+/** Around the own name in the lower left: `rowNear`, where the left seat's row ends above it, and
+ * `flowers`, where the own flowers may start beside it. */
 export function phoneCorner(camera, width, height, frame) {
   const point = (x, z) => project(camera, width, height, [x, 0, z]), { x, near } = PHONE.side;
   const top = frame.handTop - 6 - PHONE.name.height * frame.scale;
   let rowNear = near;
   while (point(-x, rowNear).y > top - 2) rowNear -= .05;
-  const left = rowNear === near ? frame.left
-    : Math.max(frame.left, point(-x - .85, rowNear).x + 4);
-  const z = PHONE.river.near + PHONE.river.row + TILE_ASPECT / 2;
-  const unit = point(1, z).x - width / 2;
-  return { left, rowNear, flowers: (left + PHONE.name.width * frame.scale + 4 - width / 2) / unit };
+  const z = PHONE.river.near + PHONE.river.row + TILE_ASPECT / 2, unit = point(1, z).x - width / 2;
+  return { rowNear, flowers: (frame.left + PHONE.name.width * frame.scale + 4 - width / 2) / unit };
 }
 
 function seatGroup(view, pid, x, z) {
@@ -114,12 +112,12 @@ function addFlowers(view, pid, flowers) {
   };
   const { pitch: column, row } = PHONE.river, group = riverGroup(view, pid);
   const edge = -((side ? PHONE.side.columns : PHONE.river.own) - 1) / 2 * column - .5;
-  // Side seats have room for two in a row, so more rows go inwards. The opposite seat has one row,
-  // which shrinks to end before the melds on the right. The own ones shrink into two rows beside
-  // the own name.
-  const inRow = side ? 2 : seat === 0 ? Math.min(4, Math.max(Math.floor(
-    (edge - .03 - view.phone.corner.flowers) / pitch), 2, Math.ceil(flowers.length / 2))) : flowers.length;
-  const room = side ? Infinity : seat === 0 ? edge - .03 - view.phone.corner.flowers : 4.7;
+  // Side seats have room for two in a row, the player for four; more rows go inwards. The opposite
+  // seat has one row, which shrinks to end before the melds on the right.
+  const inRow = [4, 2, flowers.length, 2][seat];
+  const room = seat === 0 ? edge - .03 - view.phone.corner.flowers : seat === 2 ? 4.7
+    // The left ones also end below the names along the top edge.
+    : seat === 3 ? edge - .03 + PHONE.side.shift[3] - view.phone.rowFar + .38 : Infinity;
   const fit = Math.min(1, room / (inRow * pitch)), size = scale * fit;
   const outer = (side ? 2 : 1) * row + TILE_ASPECT / 2 - size * TILE_ASPECT / 2;
   flowers.forEach((id, i) => add(id, group, edge - (i % inRow + .5) * pitch * fit - .03,
@@ -172,12 +170,12 @@ export function placePhoneSeat(view, pid, state) {
   }
   // Side seats keep their backs on the outer edge at the owner's right, so the melds beside them
   // can use the whole length: a fourth meld makes the row slightly smaller instead of longer.
-  const { x, near, meldPitch } = PHONE.side, far = view.phone.rowFar, length = near - far;
+  const { x, meldPitch } = PHONE.side, far = view.phone.rowFar;
+  // On low screens the left row ends above the own name.
+  const near = seat === 1 ? PHONE.side.near : view.phone.corner.rowNear, length = near - far;
   const group = seatGroup(view, pid, seat === 1 ? x : -x, (near + far) / 2);
-  // On low screens the left melds end above the own name.
-  const open = seat === 1 ? length : view.phone.corner.rowNear - far;
   addMelds(view, pid, melds, group, -length / 2,
-    Math.min(PHONE.meld, open / (Math.max(1, melds.length) * meldPitch)), meldPitch);
+    Math.min(PHONE.meld, length / (Math.max(1, melds.length) * meldPitch)), meldPitch);
   // The row also leaves room for the gap before a drawn tile.
   const row = slots * 1.03 + .35, back = Math.min(PHONE.sideBack, length / row);
   addBacks(view, group, player, length / 2 - row * back, back, 1.1);

@@ -313,7 +313,7 @@ function syncProjection(view) {
 }
 // Phones line the names up along the top edge and keep every control just above the hand.
 function placePhoneOverlays(view, state) {
-  const {frame, corner, layout} = view.phone, gap = 6 * frame.scale, top = view.safeFrame.top;
+  const {frame, layout} = view.phone, gap = 6 * frame.scale, top = view.safeFrame.top;
   const table = document.querySelector('.table').getBoundingClientRect();
   const order = state.seating_order;
   const seats = {};
@@ -334,20 +334,18 @@ function placePhoneOverlays(view, state) {
   // The own name lies in the lower left corner, beside the own flowers. Buttons and the hint keep their
   // places at the lower right and may cover tiles.
   const heading = document.querySelector('.my-heading');
-  const headingLeft = state.room && !state.room.started ? frame.left
-    : corner.left;
   heading.style.bottom = `${view.height - frame.handTop + 6}px`;
-  heading.style.left = `${headingLeft}px`;
+  heading.style.left = `${frame.left}px`;
   // A long name with badges goes without its picture, so it never reaches the flowers.
   const own = $('me').firstElementChild;
   own.classList.remove('no-avatar');
   own.classList.toggle('no-avatar', own.offsetWidth > layout.name.width);
-  const bandLeft = headingLeft + width($('me')) + gap;
+  const bandLeft = frame.left + width($('me')) + gap;
   actionBar.style.top = `${frame.handTop - 10}px`;
   actionBar.style.setProperty('--band-left', `${bandLeft}px`);
   panel.style.top = actionBar.style.top;
   actionBar.style.right = panel.hidden ? '' : `${view.width - frame.right + width(panel) + 7 * frame.scale}px`;
-  panel.style.setProperty('--ting-max-width', `${(frame.right - headingLeft) / frame.scale}px`);
+  panel.style.setProperty('--ting-max-width', `${(frame.right - frame.left) / frame.scale}px`);
   panel.style.setProperty('--ting-max-height',
     `${Math.max(0, (frame.handTop - 10 - top - 44) / frame.scale - 56)}px`);
 }
