@@ -2,7 +2,7 @@
 
 use mahjong16_engine::hand::{Action, FlowerWin, Hand, Rules, SEATS};
 use mahjong16_engine::payments::{payments, Stakes, Win as Paid};
-use mahjong16_engine::score::{score, Facts, Item, Kind, Ready, Win, KEYS};
+use mahjong16_engine::score::{score, Award, Facts, Item, Kind, Ready, Win, KEYS};
 
 pub struct Table {
     pub hand: Hand,
@@ -13,34 +13,105 @@ pub struct Table {
     pub streak: u32,
 }
 
-/// The default table rules, as `Ruleset()` settles them.
-pub fn default_rules() -> Rules {
-    Rules {
-        allow_chi: true,
-        allow_pong: true,
-        allow_gang: true,
-        allow_hu: true,
-        allow_ting: true,
-        allow_upstream_gang: false,
-        allow_kakan_after_pong: false,
-        allow_same_tile_after_chi: false,
-        allow_other_end_after_chi: false,
-        allow_same_tile_after_pong: false,
-        pass_blocks_pong: true,
-        allow_open_kong_win: false,
-        pass_blocks_wins: true,
-        flower_wins: true,
-        dead_wall_base: 16,
-        dead_wall_grows: false,
+/// What a table plays by, settled before its first hand.
+#[derive(Clone)]
+pub struct Settings {
+    pub rules: Rules,
+    /// Whether the wall holds the eight flowers.
+    pub flowers: bool,
+    pub base: i64,
+    pub per_tai: i64,
+    pub cap: Option<i64>,
+    /// The tai for each award, in `KEYS` order.
+    pub values: Vec<i64>,
+}
+
+/// The defaults, as `Ruleset()` settles them.
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            rules: Rules {
+                allow_chi: true,
+                allow_pong: true,
+                allow_gang: true,
+                allow_hu: true,
+                allow_ting: true,
+                allow_upstream_gang: false,
+                allow_kakan_after_pong: false,
+                allow_same_tile_after_chi: false,
+                allow_other_end_after_chi: false,
+                allow_same_tile_after_pong: false,
+                pass_blocks_pong: true,
+                allow_open_kong_win: false,
+                pass_blocks_wins: true,
+                flower_wins: true,
+                dead_wall_base: 16,
+                dead_wall_grows: false,
+            },
+            flowers: true,
+            base: 100,
+            per_tai: 20,
+            cap: None,
+            values: default_values(),
+        }
     }
 }
 
-/// The default stakes, as `Ruleset()` settles them.
-pub const STAKES: Stakes = Stakes {
-    base: 100,
-    per_tai: 20,
-    cap: None,
-};
+impl Settings {
+    /// Read the player's choices, in the order of `DEFAULTS` in www/table-rules.mjs. A cap of 0
+    /// is no limit. None when one is out of range.
+    pub fn read(numbers: &[i32]) -> Option<Settings> {
+        let [base, per_tai, cap, flags @ ..] = numbers else {
+            return None;
+        };
+        let flags: [i32; 11] = flags.try_into().ok()?;
+        let valid = (0..=MAX_POINTS).contains(base)
+            && (0..=MAX_POINTS).contains(per_tai)
+            && (0..=MAX_CAP).contains(cap)
+            && flags.iter().all(|flag| (0..=1).contains(flag));
+        if !valid {
+            return None;
+        }
+        let [flowers, own_flower_tai, flower_wins, pass_wins, pass_pong, upstream, kakan, open_kong, chi_same, chi_other, pong_same] =
+            flags.map(|flag| flag == 1);
+        let mut settings = Settings {
+            flowers,
+            base: *base as i64,
+            per_tai: *per_tai as i64,
+            cap: (*cap > 0).then_some(*cap as i64),
+            ..Settings::default()
+        };
+        settings.rules = Rules {
+            flower_wins: flowers && flower_wins,
+            pass_blocks_wins: pass_wins,
+            pass_blocks_pong: pass_pong,
+            allow_upstream_gang: upstream,
+            allow_kakan_after_pong: kakan,
+            allow_open_kong_win: open_kong,
+            allow_same_tile_after_chi: chi_same,
+            allow_other_end_after_chi: chi_other,
+            allow_same_tile_after_pong: pong_same,
+            ..settings.rules
+        };
+        if !own_flower_tai {
+            settings.values[Award::zheng_hua as usize] = 0;
+        }
+        Some(settings)
+    }
+
+    /// How many tiles a wall holds.
+    pub fn wall(&self) -> usize {
+        if self.flowers {
+            144
+        } else {
+            136
+        }
+    }
+}
+
+/// `Start::write` keeps points as i32; these keep every total far below that.
+const MAX_POINTS: i32 = 10_000;
+const MAX_CAP: i32 = 1_000;
 
 /// Read one value from a flat JSON object of the scoring settings.
 fn setting(text: &'static str, key: &str) -> &'static str {
@@ -50,7 +121,7 @@ fn setting(text: &'static str, key: &str) -> &'static str {
 }
 
 /// The tai for each award of the default table.
-pub fn default_values() -> Vec<i64> {
+fn default_values() -> Vec<i64> {
     let table = include_str!("../../configs/scoring/profiles/taiwan_base.json");
     let tai = |key: &&str| setting(table, key).parse().unwrap();
     KEYS.iter().map(tai).collect()
@@ -61,8 +132,8 @@ pub fn label(key: &str) -> &'static str {
 }
 
 impl Table {
-    /// What the winner's hand earned, with `values` the tai for each award.
-    pub fn awards(&self, values: &[i64]) -> Result<Vec<Item>, String> {
+    /// What the winner's hand earned.
+    pub fn awards(&self, settings: &Settings) -> Result<Vec<Item>, String> {
         let hand = &self.hand;
         let Some(won) = hand.won else {
             return Ok(Vec::new());
@@ -107,12 +178,12 @@ impl Table {
                     calls: r.calls,
                 }),
             },
-            values,
+            &settings.values,
         )
     }
 
     /// Net points for each seat. None when the amounts are too large to count.
-    pub fn settle(&self, awards: &[Item], stakes: &Stakes) -> Option<[i64; SEATS]> {
+    pub fn settle(&self, awards: &[Item], settings: &Settings) -> Option<[i64; SEATS]> {
         let Some(won) = self.hand.won else {
             return Some([0; SEATS]);
         };
@@ -123,7 +194,12 @@ impl Table {
             streak: self.streak,
             tai: awards.iter().map(|i| i.base * i.count).sum(),
         };
-        payments(&paid, stakes)
+        let stakes = Stakes {
+            base: settings.base,
+            per_tai: settings.per_tai,
+            cap: settings.cap,
+        };
+        payments(&paid, &stakes)
     }
 }
 

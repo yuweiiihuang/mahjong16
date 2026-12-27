@@ -770,3 +770,30 @@ main{height:100%;padding:0}
  .install svg{width:20px;height:20px;margin-left:5px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
  .install button{width:100%;min-height:52px;border:1px solid var(--felt-line);border-radius:10px;color:var(--felt-text-strong);font-size:var(--fs-base)}
 }
+/* Rules are chosen beside the start button; see solo/www/table-rules.mjs. */
+[data-solo] .table.pregame #actions{flex-direction:column;align-items:center;gap:8px}
+/* The start button stays where it is without the rules under it, clear of the centre plate. */
+[data-solo] .table.pregame .action-bar{top:calc(62% - 14px)!important;transform:none!important}
+@media(max-width:950px) and (orientation:portrait){
+ [data-solo] .table.pregame .action-bar{top:52%!important;transform:translateY(-50%)!important}
+ [data-solo] .table.pregame #actions .primary{width:min(300px,82vw);min-height:52px;border-radius:9px;background:var(--paper-soft);box-shadow:0 3px 0 var(--tile-edge);font-size:var(--fs-base)}
+}
+#actions .table-rules{min-height:44px;padding:0 14px;border:0;border-radius:9px;background:none;box-shadow:none;color:var(--felt-text-strong);font:500 var(--fs-md) var(--font-ui);white-space:nowrap}
+#actions .table-rules::after{content:'';display:inline-block;width:6px;height:6px;margin-inline-start:8px;border:solid currentColor;border-width:1.4px 1.4px 0 0;transform:translateY(-1px) rotate(45deg)}
+.table-rules-dialog{width:min(440px,92vw)}
+.table-rules-dialog .settings-body{padding-bottom:18px}
+.stakes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 6px;padding:0;border:0}
+.stakes legend{padding:0 0 8px;font-size:var(--fs-md)}
+.stakes input{position:absolute;opacity:0;pointer-events:none}
+.stakes span{display:grid;place-items:center;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--paper-soft);font-size:var(--fs-md);font-variant-numeric:tabular-nums;cursor:pointer}
+.stakes input:checked+span{border-color:var(--felt);background:var(--felt);color:var(--felt-text-strong)}
+.stakes input:focus-visible+span{outline:2px solid var(--focus);outline-offset:3px}
+.own-stakes{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:6px 0}
+.own-stakes[hidden],.reset-rules[hidden]{display:none}
+.own-stakes label,.table-rules-dialog .setting-row span{display:flex;align-items:center;gap:10px;font-size:var(--fs-md);white-space:nowrap}
+.table-rules-dialog [inputmode]{width:100%;min-width:0;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper-soft);color:var(--ink);font:inherit;font-size:max(16px,1rem);font-variant-numeric:tabular-nums;text-align:center}
+.table-rules-dialog .setting-row [inputmode]{width:76px}
+.table-rules-dialog .setting-row:has(input:disabled){color:var(--text-disabled)}
+.table-rules-dialog input[type=checkbox]:disabled{opacity:.5;cursor:not-allowed}
+.settings-dialog.table-rules-dialog summary{min-height:44px;padding:11px 0;color:var(--ink);font-size:var(--fs-md)}
+.reset-rules{min-height:44px;padding:0;color:#52765a;font-size:var(--fs-sm)}

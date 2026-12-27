@@ -12,7 +12,7 @@ rm -rf $site
 mkdir -p $site
 cp target/wasm32-unknown-unknown/release/mahjong16_solo.wasm out/solo.wasm
 [ out/model.bin -nt ../bots/models/neural-v1.npz ] && [ out/model.bin -nt tools/pack_model.py ] || ../.venv/bin/python tools/pack_model.py out/model.bin
-cp -r ../ui/web/. www/local.mjs www/rules.mjs www/worker.mjs www/app.webmanifest out/solo.wasm $site
+cp -r ../ui/web/. www/local.mjs www/rules.mjs www/table-rules.mjs www/worker.mjs www/app.webmanifest out/solo.wasm $site
 rm $site/access.html
 gzip -9nc out/model.bin > $site/model.bin.gz
 ../.venv/bin/python tools/build_info.py $site/build.json
