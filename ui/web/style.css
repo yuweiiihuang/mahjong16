@@ -300,6 +300,11 @@ main{height:100%;padding:0}
 .seat-person .player-badges :is(.dealer,.ting-status){display:inline-grid;place-items:center;grid-column:2;justify-self:end;margin:0;padding:2px 4px;border:0;border-radius:3px;font-size:var(--plate-badge);font-weight:500;line-height:1}
 .seat-person .player-badges .dealer{grid-row:1;background:var(--badge);color:#5a6d4b}
 .seat-person .player-badges .ting-status{grid-row:2;background:var(--danger);color:#fff9e9}
+/* 過水 is known to its owner alone, so it is an outline; the solid badges are public. */
+.seat-person .player-info:has(.pass-status){grid-template-columns:minmax(0,1fr) auto auto;column-gap:4px}
+.seat-person .player-info:has(.pass-status) small{grid-column:1/3}
+.seat-person .player-info:has(.pass-status) :is(.dealer,.ting-status){grid-column:3}
+.seat-person .player-badges .pass-status.pass-status{grid-area:1/2;padding:1px 3px;border:1px dashed currentColor;background:none;color:var(--felt-text-strong)}
 @media(max-width:950px) and (orientation:landscape), (pointer:coarse) and (max-height:600px) and (orientation:landscape){
  .seat-person .player-info{column-gap:6px;row-gap:1px}
  .seat-person .player-info small{line-height:1.3}
@@ -641,10 +646,12 @@ main{height:100%;padding:0}
  .seat-person .player-info{max-width:none}
  .seat-person .player-name{max-width:5em}
  .my-heading{left:var(--phone-left,8px)}
- .my-heading .no-avatar{position:relative}
- .my-heading .no-avatar .avatar-wrap{position:absolute;inset:0;opacity:0}
- .my-heading .no-avatar .avatar{width:100%;height:100%}
- .my-heading .no-avatar:focus-within{outline:2px solid var(--focus-on-felt);outline-offset:2px}
+ /* The own plate stays within PHONE.name.width beside the own flowers: the name gives way, never the
+    picture or the badges. */
+ .my-heading .seat-person .player-info{max-width:61px}
+ .my-heading .seat-person .player-info:has(.pass-status){column-gap:3px}
+ .my-heading .seat-person .player-badges .pass-status.pass-status{padding:1px 2px}
+ .my-heading .player-info:has(.pass-status):has(.dealer) .player-name{max-width:1em;text-overflow:clip}
  .action-bar{left:auto;right:var(--phone-right,8px)}
  #actions{flex-wrap:nowrap}
  #actions .phone-invite{display:block}
