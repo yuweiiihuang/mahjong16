@@ -8,7 +8,7 @@ function presenter() {
   const source = readFileSync(new URL('../../ui/web/app.js', import.meta.url), 'utf8');
   const pauses = [];
   const clock = {now: 0};
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({away:false,
     Math: Object.assign(Object.create(Math), {random: () => 0}),
     performance: {now: () => clock.now},
     setTimeout(resolve, delay) { pauses.push(delay); resolve(); },

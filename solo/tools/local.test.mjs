@@ -345,6 +345,20 @@ test('a report without a table is sent without a hand', async () => {
   assert.equal(reports[0].log, null);
 });
 
+test('a report goes out when the engine or the build cannot be loaded', async () => {
+  reset();
+  const [, state] = await begin();
+  for (const name of ['solo.wasm', 'build.json']) {
+    files[name] = null;
+    const tab = await open();
+    await assert.rejects(tab.request('/api/home'));
+    await tab.request('/api/report', {text:name});
+    assert.deepEqual([reports.at(-1).text, reports.at(-1).log], [name, null]);
+    delete files[name];
+    assert.equal((await tab.request('/api/home')).table, state.session_id, 'the table is still there');
+  }
+});
+
 test('a report carries the hand it was opened on, and that hand replays', async () => {
   reset();
   const [tab, state] = await begin();

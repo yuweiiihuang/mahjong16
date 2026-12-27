@@ -256,8 +256,9 @@ const routes = {
     return readRecord();
   },
   // The only request that leaves this device, and only when the player sends a report.
-  '/api/report': async ({text, round, screen, error}, {asked}) => {
-    const body = JSON.stringify({text, screen, error, version:build.version, log:await handOf(asked, round)});
+  '/api/report': async ({text, round, screen, error}, {asked, broken}) => {
+    const log = broken ? null : await handOf(asked, round).catch(() => { restart(); return null; });
+    const body = JSON.stringify({text, screen, error, version:build?.version, log});
     // Sent outside the queue, so that a slow network never holds up play.
     return {later:async () => {
       const response = await fetch('/api/report', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -268,24 +269,34 @@ const routes = {
   },
 };
 
+/** The engine may be broken or halfway through a move; the next request starts it again. */
+function restart() {
+  worker?.terminate();
+  worker = null;
+  synced = false;
+}
+
 let queue = Promise.resolve();
 /** Stands in for fetch in the page's request(). Requests run one at a time, in order. */
 export function send(path, {headers = {}, body} = {}) {
   const run = async () => {
     try {
-      const url = new URL(path, location.href), notice = await catchUp();
+      const url = new URL(path, location.href);
+      let notice = '', broken = false;
+      try { notice = await catchUp(); } catch (error) {
+        // A report still goes out, without the hand, when the engine is what failed.
+        if (url.pathname !== '/api/report') throw error;
+        restart();
+        broken = true;
+      }
       const route = routes[url.pathname] ?? refuse('不支援這項功能。');
       const asked = headers['X-Mahjong16-Session'] || url.searchParams.get('table');
       if (asked && asked !== table?.id && url.pathname !== '/api/report') refuse(notice || '找不到這桌牌局。');
       const data = await route(body && JSON.parse(body),
-        {notice, asked, token:headers['X-Mahjong16-Decision']});
+        {notice, broken, asked, token:headers['X-Mahjong16-Decision']});
       return data.later ? data : {ok:true, status:200, json:async () => data};
     } catch (error) {
-      if (!error.status) {  // The engine may be broken or halfway through a move; start it again.
-        worker?.terminate();
-        worker = null;
-        synced = false;
-      }
+      if (!error.status) restart();
       return {ok:false, status:error.status ?? 500, json:async () => ({error:error.message})};
     }
   };

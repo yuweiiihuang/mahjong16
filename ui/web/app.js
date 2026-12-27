@@ -830,6 +830,7 @@ async function present(result, previewedAction = null) {
     else if (playback.length || aiWaitSince === null) aiWaitSince = performance.now();
     render();
   }
+  if (away) showHome('', homeEntry());  // A deal or the end of a hand changes what home offers.
   if (state.done) showResult();
 }
 async function perform(action){
@@ -2047,6 +2048,12 @@ async function openTable(id) {
   finally { busy = false; if (state) render(); }
   if (state?.done) showResult();
 }
+/** What home offers for the table this page still holds, in the form of /api/home. */
+function homeEntry() {
+  const playing = state.round > 0;
+  return {practice:playing ? {id:openTableId, hand_id:null, round:state.round} : null,
+    can_start_practice:!playing || state.done};
+}
 function leaveTable() {
   if (away || !state) return;
   away = true;
@@ -2057,9 +2064,7 @@ function leaveTable() {
   $('modal').close();
   $('hand').closest('.table').classList.remove('pregame');
   tableView.leave();
-  const playing = state.round > 0;
-  showHome('', {practice:playing ? {id:openTableId, hand_id:null, round:state.round} : null,
-    can_start_practice:!playing || state.done});
+  showHome('', homeEntry());
   if (history.state?.home) history.back();
   else if (history.state) history.replaceState(null, '', '/');
 }
