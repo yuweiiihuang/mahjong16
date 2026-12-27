@@ -11,6 +11,12 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .table,.tile{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .table-status{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);z-index:4;width:max-content;max-width:85%;padding:14px 20px;border:1px solid color-mix(in srgb,var(--felt-line) 50.2%,transparent);border-radius:10px;background:color-mix(in srgb,var(--felt-deep) 90.2%,transparent);color:var(--felt-text-strong);text-align:center;font-size:14px;line-height:1.8;white-space:pre-line;pointer-events:none}
 .table-status[hidden],.tile .tile-face[hidden]{display:none}
+/* Until app.js knows whether to open home or a table, show only the brand and, on a slow start, the
+   loading message. The 3D table waits for its tiles, so it never appears half set. */
+.table.starting :is(.header-right,.table-progress){display:none}
+.table.starting .table-status{animation:late 0s .5s both}
+@keyframes late{from{visibility:hidden}}
+.table:not(.dressed) .table-canvas{visibility:hidden}
 .home-panel[hidden],.home-panel button[hidden],#settings[hidden],#rules[hidden]{display:none}
 .table:has(.home-panel:not([hidden])) :is(.table-progress,#multiplayer,#hand-history,#rules,#report){display:none}
 .home-panel{
@@ -692,14 +698,14 @@ main{height:100%;padding:0}
 
 /* Portrait phones: only the 3D table needs landscape. */
 @media(max-width:950px) and (orientation:portrait){
- body:has(#home-panel:not([hidden]),.table.room-waiting) .layout{visibility:visible}
- body:has(#home-panel:not([hidden]),.table.room-waiting) .rotate-prompt{display:none}
- html,body,.table:is(:has(#home-panel:not([hidden])),.room-waiting){background:var(--felt)}
+ body:has(#home-panel:not([hidden]),.table:is(.starting,.room-waiting)) .layout{visibility:visible}
+ body:has(#home-panel:not([hidden]),.table:is(.starting,.room-waiting)) .rotate-prompt{display:none}
+ html,body,.table:is(:has(#home-panel:not([hidden])),.starting,.room-waiting){background:var(--felt)}
  .table:is(:has(#home-panel:not([hidden])),.room-waiting) :is(.table-canvas,.seat,.my-heading,.table-progress){visibility:hidden}
  .table.room-waiting .is-offline{visibility:visible;position:fixed;left:50vw;top:calc(env(safe-area-inset-top,0px) + 72px);transform:translateX(-50%);padding:8px 16px;border-radius:9px;background:var(--danger);color:#fff9e9;white-space:nowrap}
  .table.room-waiting .is-offline span{color:inherit;font-size:var(--fs-base)}
  .table-toolbar{visibility:visible;position:fixed;inset:calc(env(safe-area-inset-top,0px) + 12px) 14px auto}
- body:not(:has(#home-panel:not([hidden]),.table.room-waiting)) .table-toolbar{visibility:hidden}
+ body:not(:has(#home-panel:not([hidden]),.table:is(.starting,.room-waiting))) .table-toolbar{visibility:hidden}
  .home-panel{top:50%;bottom:auto;transform:translate(-50%,-50%);width:min(300px,82vw)}
  .home-panel button{min-height:52px}
  #actions .phone-invite{display:block}
