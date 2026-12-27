@@ -1,7 +1,9 @@
 // Runs the engine and its opponents off the page's thread, one call at a time.
 
 const THINKING = ['table_next', 'table_act', 'table_auto_discard'];
-let engine, wanted = false, model = null, failed = false;
+// Whether an advanced opponent sits in the hand in play, and in the next one.
+let playing = false, next = false;
+let engine, model = null, failed = false;
 
 const start = (async () => {
   const response = await fetch(new URL('./solo.wasm', import.meta.url));
@@ -36,15 +38,19 @@ function text() {
 /** Calls that write return what they wrote, or false when refused; the others return nothing. */
 async function run(call, values) {
   await start;
+  if (call === 'table_new') playing = next = false;
+  if (call === 'table_levels') next = values[0] !== 0;
   // A saved hand has its own levels at 14 to 17, which may differ from the next hand's.
-  if (call === 'table_levels') wanted ||= values[0] !== 0;
-  if (call === 'table_restore') wanted ||= values.slice(14, 18).some(Boolean);
-  if (call === 'table_next') failed = false;  // Seats that fell back stay so until the next hand.
-  if (wanted && !failed && THINKING.includes(call)) await loadModel();
+  if (call === 'table_restore') playing = next = values.slice(14, 18).some(Boolean);
+  if (call === 'table_next') {
+    playing = next;
+    failed = false;  // Seats that fell back stay so until the next hand.
+  }
+  if (playing && !failed && THINKING.includes(call)) await loadModel();
   const list = call === 'table_next' || call === 'table_restore';
   if (list) give(new Uint8Array(new Int32Array(values).buffer));
   const accepted = engine[call](...list ? [] : values);
-  if (wanted && !failed) loadModel();  // Fetch it while the player is still looking at the table.
+  if ((playing || next) && !failed) loadModel();  // Fetch it while the player is still looking at the table.
   if (accepted === 0) return false;
   return ['table_new', 'table_levels', 'table_restore', 'table_degraded'].includes(call) || text();
 }

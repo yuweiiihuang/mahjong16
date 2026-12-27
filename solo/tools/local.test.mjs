@@ -22,8 +22,18 @@ globalThis.location = {href:'https://table.example/'};
 globalThis.localStorage = {
   getItem(key) { if (!storageWorks) throw new Error('blocked'); return stored.get(key) ?? null; },
   removeItem(key) { stored.delete(key); },
-  setItem(key, value) { if (!storageWorks) throw new Error('blocked'); stored.set(key, value); },
+  setItem(key, value) {
+    if (!storageWorks) throw new Error('blocked');
+    assert.ok(locked, 'saved while other tabs are kept out');
+    stored.set(key, value);
+  },
 };
+let locked = false, line = Promise.resolve();
+Object.defineProperty(globalThis, 'navigator', {value:{locks:{request(name, work) {
+  const turn = line.then(async () => { locked = true; try { return await work(); } finally { locked = false; } });
+  line = turn.catch(() => {});
+  return turn;
+}}}});
 globalThis.fetch = async (path, options) => {
   if (path === '/api/report') { reports.push(JSON.parse(options.body)); return {ok:true}; }
   const name = String(path).split('/').pop();
@@ -301,6 +311,18 @@ test('a seat that fell back stays so for the hand, also after a reload', async (
   state = await tab.request('/api/next', {});
   assert.deepEqual(state.ai_degraded, [false, false, false, false]);
   console.error = log;
+});
+
+test('a table of standard opponents never waits for the model', async () => {
+  reset();
+  files['model.bin.gz'] = null;
+  let [tab, state] = await begin(['standard', 'advanced', 'standard', 'standard']);
+  await tab.request('/api/ai', {levels:Array(4).fill('standard')});
+  state = await finish(tab, state);
+  downloads = [];
+  for (let hand = 0; hand < 2; hand++) state = await finish(tab, await tab.request('/api/next', {}));
+  await tab.request('/api/ai', {levels:['standard', 'advanced', 'standard', 'standard']});
+  assert.deepEqual(downloads, ['model.bin.gz'], 'only once an advanced opponent is chosen again');
 });
 
 test('a report from an older tab never carries another table', async () => {

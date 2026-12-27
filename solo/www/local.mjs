@@ -75,6 +75,9 @@ function read() {
   if (blocked) return held;
   try { return localStorage.getItem(KEY); } catch { blocked = true; return held; }
 }
+/** Run `work` while no other tab does. Pages over plain http have no locks and go straight on. */
+const alone = work => globalThis.navigator?.locks ? navigator.locks.request(KEY, work) : work();
+
 /** Save the table, unless another tab saved one while this request was running. */
 function keep() {
   if (read() !== held) { synced = false; refuse(STALE); }
@@ -164,8 +167,10 @@ async function answer(played) {
   table.moves = hand.moves;
   const ended = state.done && !table.counted;
   table.counted = state.done;
-  keep();
-  if (ended && !blocked) count(state);  // A hand that was not saved can be played to its end again.
+  await alone(() => {
+    keep();
+    if (ended && !blocked) count(state);  // A hand that was not saved can be played to its end again.
+  });
   return {...state, session_id:table.id, player_name:table.name,
     decision_token:decision()};
 }
