@@ -28,6 +28,16 @@ test('every page keeps iPhone Safari from enlarging text in landscape', () => {
   }
 });
 
+// Only a real iPhone or its simulator zooms, and it stays zoomed after the keyboard closes.
+test('text fields are large enough that iPhone Safari does not zoom into them', () => {
+  const css=readFileSync(new URL('../../ui/web/style.css',import.meta.url),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+  for (const field of ['.player-name-row input','.setting-row input[readonly]','#room-code','.report-dialog textarea']) {
+    const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([,selectors])=>selectors.split(',').some(s=>s.trim()===field));
+    const size=rules.map(([,,body])=>body).join(';').match(/.*font-size\s*:\s*(?:max\()?(\d+)px/s)?.[1];
+    assert.ok(size>=16,`${field}: ${size ?? 'no px'} font size`);
+  }
+});
+
 test('table zoom uniformly enlarges projection and hit targets without accumulating on resize', t => {
   const originalStyle=globalThis.getComputedStyle;
   globalThis.getComputedStyle=()=>({getPropertyValue:()=>''});
