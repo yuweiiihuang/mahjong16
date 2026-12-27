@@ -710,7 +710,8 @@ function render(){
   $('flowers').replaceChildren();
   if(state.flowers.length){const label=document.createElement('small');label.textContent='花牌';$('flowers').append(label);for(const id of state.flowers)$('flowers').append(tile(id,true));}
   renderActions();renderTing();renderHand();
-
+  document.querySelector('.table').classList.remove('starting');
+  document.querySelector('.table').classList.add('dressed');
 }
 function beep(){
   if(!sound||away)return;
@@ -2110,8 +2111,13 @@ $('install-skip').onclick = () => {
 
 async function showHome(message = '', entry = null) {
   setTableStatus('');
-  if (soloMode) tableReady.then(ready => { if (ready && !$('home-panel').hidden) tableView.dressHome(); });
+  tableReady.then(ready => {
+    if (!ready || $('home-panel').hidden) return;
+    if (soloMode) tableView.dressHome();
+    document.querySelector('.table').classList.add('dressed');
+  });
   $('home-panel').hidden = false;
+  document.querySelector('.table').classList.remove('starting');
   $('settings').hidden = true;
   const start = $('home-start');
   const resume = $('home-resume');
@@ -2254,7 +2260,7 @@ async function showRecord() {
         showJoinRoom(code, entry.notice || notice);
       }
     } else {
-      await showHome(notice);
+      await showHome(notice, await request('/api/home'));
     }
   } catch (error) {
     setTableUrl();
