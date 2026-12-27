@@ -19,6 +19,15 @@ test('safe-area CSS includes wide landscape touch phones without matching wide d
   ], 'wide phones need safe-area framing while wide desktops must remain excluded');
 });
 
+// Desktop and Linux browsers never enlarge text this way, so a screenshot cannot catch it.
+test('every page keeps iPhone Safari from enlarging text in landscape', () => {
+  for (const file of ['style.css','access.html']) {
+    const css=readFileSync(new URL(`../../ui/web/${file}`,import.meta.url),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+    const root=[...css.matchAll(/(?<=^|[}>])\s*html\s*\{([^}]*)\}/g)].map(rule=>rule[1]).join(';');
+    assert.match(root,/(?:^|[;\s])-webkit-text-size-adjust\s*:\s*100%/,`${file}: Safari needs the prefixed property`);
+  }
+});
+
 test('table zoom uniformly enlarges projection and hit targets without accumulating on resize', t => {
   const originalStyle=globalThis.getComputedStyle;
   globalThis.getComputedStyle=()=>({getPropertyValue:()=>''});
