@@ -32,7 +32,7 @@ Tailscale Funnel 在外側提供 HTTPS，轉發到主機 loopback 的閘道。
 私有設定父目錄，並切到要部署的[版本](docker.md#安裝與啟動)。將網址與路徑改為實際值，設定目錄須尚未建立。
 
 ```sh
-export MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.3.2
+export MAHJONG_IMAGE=ghcr.io/yuweiiihuang/mahjong16:v0.4.0
 docker pull "$MAHJONG_IMAGE"
 export MAHJONG_GATEWAY_HOST=<host>.<tailnet>.ts.net
 export MAHJONG_GATEWAY_CONFIG=/absolute/path/to/gateway-private
