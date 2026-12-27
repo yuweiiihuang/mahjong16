@@ -4,12 +4,12 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source = readFileSync(new URL('../../ui/web/app.js', import.meta.url), 'utf8');
 
-function open(reportsHere = true, request = async () => ({})) {
+function open(reportsHere = true, request = async () => ({}), state = {round:3}) {
   const nodes = {report:{}, 'report-form':{}, 'report-text':{value:'', isConnected:true},
     modal:{open:false, className:'', close() { this.open = false; }}};
   const send = {disabled:true}, sent = [], toasts = [], opened = [];
   const ctx = vm.createContext({
-    reportsHere, note:text => text, state:{round:3}, lastError:'x'.repeat(400), innerWidth:844, innerHeight:390,
+    reportsHere, note:text => text, state, lastError:'x'.repeat(400), innerWidth:844, innerHeight:390,
     $:id => nodes[id], document:{querySelector:() => send},
     window:{open:(...args) => opened.push(args)}, toast:text => toasts.push(text),
     modal(title, content, className) { nodes.modal.open = true; nodes.modal.className = className; },
@@ -54,6 +54,14 @@ test('a failed report keeps the text and can be sent again', async () => {
   page.nodes['report-text'].value = '';
   page.nodes.report.onclick();
   assert.equal(page.nodes['report-text'].value, '卡住', 'closing the form keeps unsent text');
+});
+
+test('a table that failed to load can still be reported', async () => {
+  const page = open(true, undefined, null);
+  page.type('打不開');
+  await page.submit();
+  assert.equal(page.sent[0][1].text, '打不開');
+  assert.deepEqual(page.toasts, ['已送出']);
 });
 
 test('without a receiver the button opens the public issue page', () => {

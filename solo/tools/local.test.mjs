@@ -337,6 +337,14 @@ test('a report from an older tab never carries another table', async () => {
   assert.equal(reports[0].log, null);
 });
 
+test('a report without a table is sent without a hand', async () => {
+  reset();
+  const tab = await open();
+  await tab.request('/api/report', {text:'打不開'});
+  assert.equal(reports[0].text, '打不開');
+  assert.equal(reports[0].log, null);
+});
+
 test('a report carries the hand it was opened on, and that hand replays', async () => {
   reset();
   const [tab, state] = await begin();

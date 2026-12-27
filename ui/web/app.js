@@ -1348,7 +1348,8 @@ $('report').onclick = () => {
   }
   modal('回報問題', `<form id="report-form"><textarea id="report-text" maxlength="500" placeholder="請描述遇到的問題" aria-label="問題描述"></textarea>${note('將附上牌局與瀏覽器資訊，請勿填寫個人資料')}<button class="modal-primary" type="submit" disabled>送出</button></form>`, 'report-dialog');
   const text = $('report-text'), send = document.querySelector('#report-form button');
-  const round = state.round;  // The next hand may be dealt before this is sent.
+  // None when the table failed to load. The next hand may be dealt before this is sent.
+  const round = state?.round;
   text.value = reportDraft;
   let sending = false;
   send.disabled = !text.value.trim();
