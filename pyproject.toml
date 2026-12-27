@@ -1,6 +1,6 @@
 [project]
 name = "mahjong16"
-version = "0.3.2"
+version = "0.4.0"
 description = "Self-hosted Taiwanese 16-tile mahjong web table with a Rust rules engine and Python bots"
 license = "MIT"
 readme = "README.md"
