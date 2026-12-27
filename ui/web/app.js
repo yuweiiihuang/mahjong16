@@ -813,7 +813,7 @@ async function present(result, previewedAction = null) {
         frame.type===previewedAction.type && frame.state.last_discard?.tile===previewedAction.tile;
       previewedAction = null;
       playbackFrame = frame;
-      state = {...frame.state, actor:frame.pid};
+      state = {...frame.state, actor:frame.pid, rules:finalState.rules};
       render();
       if (['DISCARD','TING'].includes(frame.type) && !alreadyShown) {
         beep();
