@@ -47,12 +47,12 @@ async function run(call, values) {
     failed = false;  // Seats that fell back stay so until the next hand.
   }
   if (playing && !failed && THINKING.includes(call)) await loadModel();
-  const list = call === 'table_next' || call === 'table_restore';
+  const list = ['table_next', 'table_restore', 'table_rules'].includes(call);
   if (list) give(new Uint8Array(new Int32Array(values).buffer));
   const accepted = engine[call](...list ? [] : values);
   if ((playing || next) && !failed) loadModel();  // Fetch it while the player is still looking at the table.
   if (accepted === 0) return false;
-  return ['table_new', 'table_levels', 'table_restore', 'table_degraded'].includes(call) || text();
+  return ['table_new', 'table_rules', 'table_levels', 'table_restore', 'table_degraded'].includes(call) || text();
 }
 
 // The page waits for each answer before it calls again; see send() in local.mjs.

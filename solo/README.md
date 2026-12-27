@@ -8,7 +8,8 @@ static files that need no server.
   storage or browser code. `view.rs` writes what the player may see, in the server's format.
 - `www/local.mjs`: answers the page's `/api` requests, deals with secure random numbers, and keeps
   the hand in play in localStorage. `www/worker.mjs` runs the engine off the page's thread.
-  `www/rules.mjs` is the rules dialog, a short form of `docs/rules/`.
+  `www/rules.mjs` is the rules dialog, a short form of `docs/rules/`. `www/table-rules.mjs` lets the
+  player choose the rules of a table before its first hand.
 
 ## Build and host
 
@@ -49,7 +50,7 @@ one needs Playwright and `trial.py` running:
 
 ```bash
 (cd solo && cargo build --release)
-.venv/bin/python solo/tools/table_parity.py 1 1 30    # every state, frame and settlement
+.venv/bin/python solo/tools/table_parity.py 1 4 10    # every state, frame and settlement
 node --test solo/tools/local.test.mjs                 # reloads, two tabs, damaged saves, reports
 node solo/tools/play_page.mjs http://127.0.0.1:8790 SHOTS          # a real browser
 ```

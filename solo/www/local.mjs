@@ -3,10 +3,13 @@
 // The hand in play is kept in this browser's localStorage after every move, as what it began with
 // and the choices made since. Tabs share it, so each request first catches up with other tabs.
 
+import {DEFAULTS, numbers, recorded, summary, valid} from './table-rules.mjs';
+
 const KEY = 'mahjong16-solo-table';
-const FORMAT = 1;  // Raise when the saved table changes shape.
+const FORMAT = 2;  // Raise when the saved table changes shape.
 const RECORD_KEY = 'mahjong16-solo-record';
 const RECORD_FORMAT = 1;  // Raise when the record changes shape, and carry the old one over.
+const RULES_KEY = 'mahjong16-solo-rules';  // What the next table opens with.
 const STALE = '牌局已在其他分頁更新，請重新選牌。';
 const OUTDATED = '遊戲已更新，無法接續先前的牌局。';
 const UNREADABLE = '無法讀取先前的牌局。';
@@ -35,7 +38,7 @@ function newId() {
   return [...bytes].map((b, i) => (i > 3 && i < 11 && i % 2 === 0 ? '-' : '')
     + b.toString(16).padStart(2, '0')).join('');
 }
-const fullWall = () => Array.from({length:144}, (_, i) => i < 136 ? i >> 2 : i - 102);
+const fullWall = flowers => Array.from({length:flowers ? 144 : 136}, (_, i) => i < 136 ? i >> 2 : i - 102);
 
 /** The number the engine lists for an action; it refuses numbers that are not legal now. */
 export function code(action) {
@@ -90,13 +93,14 @@ const advanced = levels => bits(levels.map(level => level === 'advanced'));
 
 const whole = list => Array.isArray(list) && list.every(Number.isInteger);
 const wellFormed = saved => typeof saved.id === 'string' && typeof saved.name === 'string'
-  && Array.isArray(saved.levels) && saved.levels.length === 4
+  && Array.isArray(saved.levels) && saved.levels.length === 4 && valid(saved.rules)
   && (saved.hand === null || whole(saved.hand?.start) && Array.isArray(saved.hand.steps)
     && Array.isArray(saved.hand.degraded)
     && saved.hand.steps.every(step => whole(step) && step.length === 2));
 
 /** Give the engine a saved table. False when it was not played like that. */
 async function resume(saved) {
+  if (!await engine('table_rules', numbers(saved.rules))) return false;
   await engine('table_auto_discard', [Number(saved.auto)]);
   if (saved.hand) {
     const {start, steps, degraded} = saved.hand;
@@ -118,6 +122,8 @@ async function catchUp() {
   await engine('table_new');
   let saved = null, notice = '';
   try { saved = JSON.parse(text); } catch { notice = UNREADABLE; }
+  // Tables of format 1 had no choice of rules.
+  if (saved?.format === 1) saved = {...saved, format:FORMAT, rules:DEFAULTS};
   if (saved) {
     if (saved.format !== FORMAT || saved.rules_version !== build.record.rules_version) notice = OUTDATED;
     else if (!wellFormed(saved) || !await resume(saved)) notice = UNREADABLE;
@@ -172,12 +178,20 @@ async function answer(played) {
     if (ended && !blocked) count(state);  // A hand that was not saved can be played to its end again.
   });
   return {...state, session_id:table.id, player_name:table.name,
-    decision_token:decision()};
+    rules:table.rules, rules_label:summary(table.rules), decision_token:decision()};
+}
+
+function rememberedRules() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(RULES_KEY)); } catch {}
+  return valid(saved) ? saved : table?.rules ?? DEFAULTS;
 }
 
 async function newTable() {
+  const rules = rememberedRules();
   await engine('table_new');
-  table = {format:FORMAT, rules_version:build.record.rules_version, id:newId(),
+  await engine('table_rules', numbers(rules));
+  table = {format:FORMAT, rules_version:build.record.rules_version, id:newId(), rules,
     name:table?.name ?? '玩家', auto:table?.auto ?? true, levels:Array(4).fill('standard'),
     hand:null, hand_id:null, previous:null, round:0, moves:0, done:false, counted:false};
   await engine('table_auto_discard', [Number(table.auto)]);
@@ -185,16 +199,17 @@ async function newTable() {
 }
 
 const deal = () => engine('table_next', [...shuffled([0, 1, 2, 3]),
-  1 + below(6), 1 + below(6), 1 + below(6), ...shuffled(fullWall())]);
+  1 + below(6), 1 + below(6), 1 + below(6), ...shuffled(fullWall(table.rules.include_flowers))]);
 
 /** The report's hand in the form the record tools read; see solo/tools/open_report.py. */
 async function handOf(id, round) {
   // Another tab may have opened a new table since the form was opened.
   if (!table || id !== table.id) return null;
+  const record = recorded(build.record, table.rules);
   if (table.round === round && table.hand) {
-    return {...build.record, hand_id:table.hand_id, ...await engine('table_record')};
+    return {...record, hand_id:table.hand_id, ...await engine('table_record')};
   }
-  return table.previous?.round === round ? {...build.record, ...table.previous.hand} : null;
+  return table.previous?.round === round ? {...record, ...table.previous.hand} : null;
 }
 
 const routes = {
@@ -214,8 +229,17 @@ const routes = {
   '/api/state': (_, {notice}) => table ? answer() : refuse(notice || '找不到這桌牌局。'),
   '/api/new': () => table.round && !table.done
     ? refuse('本局尚未結束，請先打完再開新對局。') : newTable(),
-  '/api/start': async () => {
+  '/api/rules': async ({rules}) => {
+    if (table.round) refuse('本場已開局，下一場才能修改場規。');
+    if (!valid(rules) || !await engine('table_rules', numbers(rules))) refuse('場規設定有誤。');
+    table.rules = rules;
+    const state = await answer();
+    await alone(() => { try { localStorage.setItem(RULES_KEY, JSON.stringify(rules)); } catch {} });
+    return state;
+  },
+  '/api/start': async ({rules}) => {
     if (table.round) refuse('本桌已開局。');
+    if (Object.keys(DEFAULTS).some(key => rules?.[key] !== table.rules[key])) refuse('場規已在其他分頁更新，請確認後再開始。');
     const played = await deal();
     table.hand_id = newId();
     table.counted = false;

@@ -15,7 +15,7 @@ use std::cell::RefCell;
 use json::Json;
 use neural::Model;
 use session::{Draw, Session, Start, Step};
-use table::code;
+use table::{code, Settings};
 
 #[derive(Default)]
 struct State {
@@ -76,10 +76,20 @@ impl State {
     }
 }
 
-/// Open a new table. It waits for `table_next` with everyone's points reset.
+/// Open a new table with the default rules. It waits for `table_next` with everyone's points reset.
 #[no_mangle]
 pub extern "C" fn table_new() {
     with(|s| s.session = Session::default())
+}
+
+/// Set the rules from the input, as `Settings::read` takes them in i32. Returns 0 when they are
+/// wrong or the first hand is already dealt.
+#[no_mangle]
+pub extern "C" fn table_rules() -> u32 {
+    with(|s| {
+        let settings = Settings::read(&s.numbers()).filter(|_| s.session.waiting());
+        settings.map(|new| s.session.settings = new).is_some() as u32
+    })
 }
 
 /// Deal the next hand from the input, four seats, three dice and the wall as i32. Returns 1 and
@@ -87,7 +97,7 @@ pub extern "C" fn table_new() {
 #[no_mangle]
 pub extern "C" fn table_next() -> u32 {
     with(|s| {
-        let Some(draw) = Draw::read(&s.numbers()) else {
+        let Some(draw) = Draw::read(&s.numbers(), &s.session.settings) else {
             return 0;
         };
         let mut frames = Vec::new();
@@ -168,13 +178,14 @@ pub extern "C" fn table_save() {
 }
 
 /// Rebuild a saved hand from the input: `start`, then seat and code for each step, as i32.
-/// The automatic discard setting stays. Returns 0, keeping the present table, when the hand cannot
-/// have been played like that.
+/// The rules and the automatic discard setting stay. Returns 0, keeping the present table, when
+/// the hand cannot have been played like that.
 #[no_mangle]
 pub extern "C" fn table_restore() -> u32 {
     with(|s| {
         let numbers = s.numbers();
-        let Some((start, steps)) = numbers.split_at_checked(session::START) else {
+        let Some((start, steps)) = numbers.split_at_checked(Start::length(&s.session.settings))
+        else {
             return 0;
         };
         if steps.len() % 2 != 0 {
@@ -184,8 +195,15 @@ pub extern "C" fn table_restore() -> u32 {
             .chunks_exact(2)
             .map(|p| (p[0] as usize, p[1] as u32))
             .collect();
-        let session = Start::read(start).and_then(|start| {
-            Session::restore(start, &steps, s.model.as_ref(), s.session.auto_discard)
+        let settings = s.session.settings.clone();
+        let session = Start::read(start, &settings).and_then(|start| {
+            Session::restore(
+                settings,
+                start,
+                &steps,
+                s.model.as_ref(),
+                s.session.auto_discard,
+            )
         });
         session.map(|session| s.session = session).is_some() as u32
     })

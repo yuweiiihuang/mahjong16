@@ -1,15 +1,18 @@
 """Play whole tables on the Python server's table and on the Rust one, and compare every answer.
 
-Both get the same seats, dice, walls and choices. After each call the page's state, playback and
+Both get the same rules, seats, dice, walls and choices. After each call the page's state, playback and
 settlement must be equal, field by field, and the hand must survive being saved and rebuilt.
 
 Run from the repository root after `cargo build --release` in solo/:
 python solo/tools/table_parity.py FIRST_SEED TABLES HANDS
+
+Seeds 1 to 4 play the default rules and three fixed sets; later seeds draw their own.
 """
 from __future__ import annotations
 
 from collections import Counter
 import ctypes
+from dataclasses import asdict
 import json
 from pathlib import Path
 import random
@@ -21,13 +24,30 @@ sys.path.insert(0, str(ROOT))
 from app.episode import observation
 from app.web import WebTable
 from bots.neural import _KINDS, NeuralStrategy
-from domain import Mahjong16Env
+from domain import Mahjong16Env, Ruleset
 from domain.gameplay.recording import replay_hand
 from build_info import record_header
 from open_report import full_record
 
 LEVELS = (['standard'] * 4, ['standard'] + ['advanced'] * 3,
           ['standard', 'advanced', 'standard', 'advanced'])
+# In the order `Settings::read` in solo/src/table.rs takes them. Without its own flower tai, a table
+# counts 正花 as 0.
+DEFAULTS = {
+    'base_points': 100, 'tai_points': 20, 'tai_cap': None, 'include_flowers': True,
+    'own_flower_tai': True, 'enable_flower_wins': True,
+    'pass_blocks_wins': True, 'pass_blocks_pong': True,
+    'allow_upstream_gang': False, 'allow_immediate_kakan_after_pong': False,
+    'allow_open_kong_draw_win': False, 'allow_same_tile_discard_after_chi': False,
+    'allow_other_end_discard_after_chi': False, 'allow_same_tile_discard_after_pong': False,
+}
+FLAGS = [name for name, value in DEFAULTS.items() if isinstance(value, bool)]
+CHANGES = (
+    {},
+    {'base_points': 50, 'tai_cap': 3, **{name: name.startswith('allow_') for name in FLAGS[3:]}},
+    {'base_points': 300, 'tai_points': 100, 'include_flowers': False},
+    {'own_flower_tai': False, 'enable_flower_wins': False, 'allow_open_kong_draw_win': True},
+)
 # Names and links the page's side fills in.
 HOST = ('decision_token', 'player_name')
 
@@ -57,10 +77,31 @@ class RustTable:
         return self.text()
 
 
+def rules_of(seed: int) -> dict:
+    if seed <= len(CHANGES):
+        return {**DEFAULTS, **CHANGES[seed - 1]}
+    pick = random.Random(seed)
+    return {**DEFAULTS, **{name: pick.random() < .5 for name in FLAGS},
+            'base_points': pick.randrange(10001), 'tai_points': pick.randrange(10001),
+            'tai_cap': pick.choice([None, 1, 5, 1000])}
+
+
+def ruleset(rules: dict) -> Ruleset:
+    settings = {name: value for name, value in rules.items() if name != 'own_flower_tai'}
+    settings['enable_flower_wins'] &= settings['include_flowers']
+    return Ruleset(randomize_seating_and_dealer=False, **settings,
+                   award_tai={} if rules['own_flower_tai'] else {'zheng_hua': 0})
+
+
 class Table(WebTable):
-    """The server's table with the advanced opponent answering at once."""
+    """The server's table with chosen rules and the advanced opponent answering at once."""
 
     model = NeuralStrategy()
+
+    def __init__(self, rules: Ruleset, seed: int) -> None:
+        super().__init__(seed=seed, waiting=True)
+        self.env = Mahjong16Env(rules, seed=seed)
+        self.new_table(waiting=True)
 
     def choose_bot(self, pid: int) -> dict:
         if self.ai_levels[pid] == 'advanced':
@@ -86,7 +127,7 @@ def _collect_flowers(wall: list[int], rng: random.Random) -> None:
 def _keep(self: Mahjong16Env) -> list[int]:
     self.dealt_wall = _shuffled(self)
     # The first shuffle is the placeholder nobody sees.
-    if hasattr(self, 'hand') and self.rng.random() < .15:
+    if hasattr(self, 'hand') and self.rules.include_flowers and self.rng.random() < .15:
         _collect_flowers(self.dealt_wall, self.rng)
     return list(self.dealt_wall)
 
@@ -119,10 +160,10 @@ def same(ours: object, theirs: object, path: str) -> None:
 RECORD = record_header()
 
 
-def check_record(rust: RustTable, env: Mahjong16Env) -> None:
+def check_record(rust: RustTable, env: Mahjong16Env, rules: Ruleset) -> None:
     """The hand must replay from the browser's record to the same end, move for move."""
     rust.lib.table_record()
-    record = full_record({**RECORD, 'hand_id': 'x', **rust.text()})
+    record = full_record({**RECORD, 'rules': asdict(rules), 'hand_id': 'x', **rust.text()})
     assert replay_hand(record).hand.state() == env.hand.state()
 
 
@@ -134,9 +175,13 @@ def main() -> None:
     seen: Counter = Counter()
     for seed in range(first, first + tables):
         pick = random.Random(seed)
-        python = Table(seed=seed, waiting=True)
+        chosen = rules_of(seed)
+        rules = ruleset(chosen)
+        python = Table(rules, seed)
         python.public_moves = 0
         rust.lib.table_new()
+        rust.numbers([int(value or 0) for value in chosen.values()])
+        assert rust.lib.table_rules() == 1
         waiting = json.loads(json.dumps(python.snapshot()))
         # The Python placeholder is a real deal nobody may see, and this leftover count shows it.
         waiting['n_remaining'] = 0
@@ -166,7 +211,7 @@ def main() -> None:
                     assert rust.lib.table_restore() == 1
                     same(before, rust.view(), f'{where} turn {turn} rebuilt')
                     if env.done:
-                        check_record(rust, env)
+                        check_record(rust, env, rules)
                         seen['records'] += 1
                     seen['rebuilt'] += 1
                 if env.done:
@@ -180,6 +225,8 @@ def main() -> None:
                 result = python.act(action)
                 frames = result['playback']
             assert env.done, f'{where} did not end'
+            rust.numbers([int(value or 0) for value in DEFAULTS.values()])
+            assert rust.lib.table_rules() == 0, 'rules changed on an open table'
             seen['hands'] += 1
             seen['draws' if env.winner is None else env.win_source] += 1
             seen['player wins'] += env.winner == 0

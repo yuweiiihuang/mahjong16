@@ -8,7 +8,7 @@ use mahjong16_engine::score::{Kind, KEYS};
 use crate::json::Json;
 use crate::object;
 use crate::session::{Event, Session, Step, HUMAN};
-use crate::table::{label, STAKES};
+use crate::table::label;
 
 const WINDS: [&str; SEATS] = ["E", "S", "W", "N"];
 
@@ -293,9 +293,9 @@ impl Session {
             tai: settlement.items.iter().map(|i| i.base * i.count).sum::<i64>(),
             breakdown: Json::List(items.collect()),
             payments: settlement.payments,
-            base_points: STAKES.base,
-            tai_points: STAKES.per_tai,
-            tai_cap: STAKES.cap,
+            base_points: self.settings.base,
+            tai_points: self.settings.per_tai,
+            tai_cap: self.settings.cap,
             payer: won.and_then(|w| w.payer),
             flower_win_type: won.and_then(|w| w.flower).map(|f| match f {
                 FlowerWin::BaXian => "ba_xian",

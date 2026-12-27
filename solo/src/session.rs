@@ -9,14 +9,13 @@ use mahjong16_engine::score::Item;
 use crate::greedy;
 use crate::json::Json;
 use crate::neural::Model;
-use crate::table::{code, default_rules, default_values, Table, STAKES};
+use crate::table::{code, Settings, Table};
 
 /// The player's seat. The others are opponents.
 pub const HUMAN: usize = 0;
-const WALL: usize = 144;
 const WINDS: u8 = 4;
-/// How many numbers `Start::write` gives.
-pub const START: usize = 6 + 3 * SEATS + 3 + WALL;
+/// How many numbers `Start::write` gives before the wall.
+const HEAD: usize = 6 + 3 * SEATS + 3;
 
 /// Everything a hand began with.
 #[derive(Clone)]
@@ -51,24 +50,24 @@ fn seats_from(bytes: &[i32]) -> Option<[usize; SEATS]> {
     (0..SEATS).all(|pid| seats.contains(&pid)).then_some(seats)
 }
 
-fn deal_from(numbers: &[i32]) -> Option<([u8; 3], Vec<u8>)> {
+fn deal_from(numbers: &[i32], settings: &Settings) -> Option<([u8; 3], Vec<u8>)> {
     let (dice, wall) = numbers.split_at(3);
     let rolled = dice.iter().all(|d| (1..=6).contains(d));
     let dice = std::array::from_fn(|i| dice[i] as u8);
-    let mut seen = [0; WALL];
+    let mut seen = [0; 42];
     for &tile in wall {
         *seen.get_mut(usize::try_from(tile).ok()?)? += 1;
     }
-    let complete = (0..34).all(|t| seen[t] == 4) && (34..42).all(|t| seen[t] == 1);
-    (wall.len() == WALL && complete && rolled)
-        .then(|| (dice, wall.iter().map(|&t| t as u8).collect()))
+    let flowers = settings.flowers as usize;
+    let complete = (0..34).all(|t| seen[t] == 4) && (34..42).all(|t| seen[t] == flowers);
+    (complete && rolled).then(|| (dice, wall.iter().map(|&t| t as u8).collect()))
 }
 
 impl Draw {
     /// Four seats, three dice, then the wall. None unless every tile is there once.
-    pub fn read(numbers: &[i32]) -> Option<Draw> {
-        (numbers.len() == SEATS + 3 + WALL).then_some(())?;
-        let (dice, wall) = deal_from(&numbers[SEATS..])?;
+    pub fn read(numbers: &[i32], settings: &Settings) -> Option<Draw> {
+        (numbers.len() == SEATS + 3 + settings.wall()).then_some(())?;
+        let (dice, wall) = deal_from(&numbers[SEATS..], settings)?;
         Some(Draw {
             seats: seats_from(numbers)?,
             dice,
@@ -94,11 +93,16 @@ impl Start {
         out
     }
 
-    pub fn read(numbers: &[i32]) -> Option<Start> {
-        (numbers.len() == START).then_some(())?;
+    /// How many numbers `write` gives.
+    pub fn length(settings: &Settings) -> usize {
+        HEAD + settings.wall()
+    }
+
+    pub fn read(numbers: &[i32], settings: &Settings) -> Option<Start> {
+        (numbers.len() == Start::length(settings)).then_some(())?;
         let count = |i: usize| u32::try_from(numbers[i]).ok();
         let rest = &numbers[6..];
-        let (dice, wall) = deal_from(&rest[3 * SEATS..])?;
+        let (dice, wall) = deal_from(&rest[3 * SEATS..], settings)?;
         let start = Start {
             round: count(0)?,
             dealer: count(1)? as usize,
@@ -147,6 +151,8 @@ pub enum Event {
 }
 
 pub struct Session {
+    /// Fixed once the first hand is dealt.
+    pub settings: Settings,
     /// None until the first hand is dealt.
     pub start: Option<Start>,
     pub table: Table,
@@ -170,14 +176,16 @@ type Frames<'a> = Option<&'a mut Vec<Json>>;
 
 impl Default for Session {
     fn default() -> Session {
+        let settings = Settings::default();
         Session {
             start: None,
             table: Table {
-                hand: Hand::deal(default_rules(), Vec::new(), [0, 1, 2, 3], 0),
+                hand: Hand::deal(settings.rules.clone(), Vec::new(), [0, 1, 2, 3], 0),
                 opener: 0,
                 round_wind: 0,
                 streak: 0,
             },
+            settings,
             steps: Vec::new(),
             events: Vec::new(),
             moves: 0,
@@ -245,7 +253,7 @@ impl Session {
     fn deal(&mut self, start: Start) {
         self.table = Table {
             hand: Hand::deal(
-                default_rules(),
+                self.settings.rules.clone(),
                 start.wall.clone(),
                 start.order,
                 start.dealer,
@@ -277,12 +285,14 @@ impl Session {
 
     /// Rebuild a hand from what it began with and its moves, without choosing any of them again.
     pub fn restore(
+        settings: Settings,
         start: Start,
         steps: &[(usize, u32)],
         model: Option<&Model>,
         auto_discard: bool,
     ) -> Option<Session> {
         let mut session = Session {
+            settings,
             auto_discard,
             ..Session::default()
         };
@@ -429,8 +439,8 @@ impl Session {
                 self.frame(Some(frames), winner.unwrap_or(0), kind);
             }
         }
-        let items = self.table.awards(&default_values()).unwrap();
-        let payments = self.table.settle(&items, &STAKES).unwrap();
+        let items = self.table.awards(&self.settings).unwrap();
+        let payments = self.table.settle(&items, &self.settings).unwrap();
         for (total, paid) in self.totals.iter_mut().zip(payments) {
             *total += paid;
         }

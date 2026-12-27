@@ -554,11 +554,19 @@ function renderActions(){
     start.onclick = async () => {
       if (busy) return;
       busy = true;
-      try { await present(await request('/api/start', {})); }
-      catch (error) { toast(error.message); }
+      try { await present(await request('/api/start', state.rules ? {rules:state.rules} : {})); }
+      catch (error) {
+        toast(error.message);
+        // Another tab may have changed the rules this button showed.
+        if (soloMode) state = await request('/api/state').catch(() => state);
+      }
       finally { busy = false; render(); }
     };
     target.append(start);
+    if (state.rules) {
+      const rules = actionButton(state.rules_label, null);
+      rules.className = 'table-rules'; rules.onclick = chooseRules; target.append(rules);
+    }
     return;
   }
   if (state.room && !state.room.started) {
@@ -676,7 +684,8 @@ function render(){
   const waiting = state.waiting || (state.room && !state.room.started);
   const humans = state.room ? state.room.members.filter(member => member.human).length : 1;
   $('hand').closest('.table').classList.toggle('pregame', Boolean(state.waiting && !state.room));
-  $('hand').closest('.table').classList.toggle('room-waiting', Boolean(state.room && !state.room.started));
+  $('hand').closest('.table').classList.toggle('room-waiting',
+    Boolean(state.room ? !state.room.started : soloMode && state.waiting));
   setTableStatus(waiting && !state.room ? '' : waiting ? `等待開局 · 已有 ${humans} 位玩家\n${state.room.host
     ? '邀請朋友加入後，按「開始對局」。空位由電腦補上。' : '等待房主開始對局。'}` : '');
   names = replay ? state.replay_names : state.room ? state.room.members.map(member => member.name)
@@ -709,8 +718,9 @@ function render(){
   $('me').replaceChildren(person(0));
   $('flowers').replaceChildren();
   if(state.flowers.length){const label=document.createElement('small');label.textContent='花牌';$('flowers').append(label);for(const id of state.flowers)$('flowers').append(tile(id,true));}
-  renderActions();renderTing();renderHand();
+  // Before the names are placed: they are measured against the menu button, which .starting hides.
   document.querySelector('.table').classList.remove('starting');
+  renderActions();renderTing();renderHand();
   document.querySelector('.table').classList.add('dressed');
 }
 function beep(){
@@ -753,7 +763,7 @@ async function request(path,body){
   } else if (path === '/api/report' && soloMode && openTableId) {
     headers['X-Mahjong16-Session'] = openTableId;
   } else if (!state?.room && state?.session_id && (writesPlayerSettings ||
-      ['/api/action','/api/next','/api/new','/api/start','/api/ai','/api/report'].includes(path))) {
+      ['/api/action','/api/next','/api/new','/api/start','/api/ai','/api/rules','/api/report'].includes(path))) {
     headers['X-Mahjong16-Session'] = state.session_id;
     if (path === '/api/action' && state.decision_token) {
       headers['X-Mahjong16-Decision'] = state.decision_token;
@@ -803,7 +813,7 @@ async function present(result, previewedAction = null) {
         frame.type===previewedAction.type && frame.state.last_discard?.tile===previewedAction.tile;
       previewedAction = null;
       playbackFrame = frame;
-      state = {...frame.state, actor:frame.pid};
+      state = {...frame.state, actor:frame.pid, rules:finalState.rules};
       render();
       if (['DISCARD','TING'].includes(frame.type) && !alreadyShown) {
         beep();
@@ -2063,7 +2073,7 @@ function leaveTable() {
   clearTimeout(meldCueTimer); $('meld-cue').hidden = true;
   $('toast').classList.remove('visible');
   $('modal').close();
-  $('hand').closest('.table').classList.remove('pregame');
+  $('hand').closest('.table').classList.remove('pregame', 'room-waiting');
   tableView.leave();
   showHome('', homeEntry());
   if (history.state?.home) history.back();
@@ -2183,12 +2193,24 @@ $('home-history').onclick = async ({currentTarget:opener}) => {
   }
 };
 
-/** The rules this page plays by; the login version takes its rules from the server's settings. */
+/** The rules this table plays by; the login version takes its rules from the server's settings. */
 async function showRules() {
   try {
-    const [{rulesPage}, build] = await Promise.all([import('./rules.mjs'),
+    const [{rulesPage}, {recorded}, build] = await Promise.all([import('./rules.mjs'), import('./table-rules.mjs'),
       fetch('build.json').then(response => response.json())]);
-    if (!reporting()) modal('規則', rulesPage(build.record), 'rules-dialog');
+    if (!reporting()) modal('規則', rulesPage(recorded(build.record, state.rules)), 'rules-dialog');
+  } catch { toast('載入失敗，請再試一次'); }
+}
+
+/** Choose the rules of a table that has not started; only the single-player page has it. */
+async function chooseRules() {
+  if (busy) return;
+  try {
+    const {openRules} = await import('./table-rules.mjs');
+    openRules({modal, rules:state.rules, save:async rules => {
+      try { state = await request('/api/rules', {rules}); render(); }
+      catch (error) { toast(error.message); }
+    }});
   } catch { toast('載入失敗，請再試一次'); }
 }
 

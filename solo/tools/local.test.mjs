@@ -77,11 +77,22 @@ async function finish(tab, state) {
   while (!state.done) state = await tab.request('/api/action', choose(state));
   return state;
 }
+/** Replay the hands of reports in Python: whether each is over, its base points and whether it had flowers. */
+const replayed = sent => spawnSync('.venv/bin/python', ['-c', `
+import json, sys
+sys.path[:0] = ['.', 'solo/tools']
+from open_report import full_record
+from domain.gameplay.recording import replay_hand
+hands = [replay_hand(full_record(report['log'])) for report in json.load(sys.stdin)]
+print(json.dumps([[env.done, env.rules.base_points, env.rules.include_flowers] for env in hands], separators=(',', ':')))
+`], {input:JSON.stringify(sent), encoding:'utf8'});
+/** Press start on the table the tab shows. */
+const start = async tab => tab.request('/api/start', {rules:(await tab.request('/api/state')).rules});
 async function begin(levels) {
   const tab = await open();
   await tab.request('/api/practice', {});
   if (levels) await tab.request('/api/ai', {levels});
-  return [tab, await tab.request('/api/start', {})];
+  return [tab, await start(tab)];
 }
 
 test('hands play on through reloads, with points, seats and levels kept', async () => {
@@ -113,17 +124,90 @@ test('hands play on through reloads, with points, seats and levels kept', async 
 test('the rules dialog states the rules of this build', async () => {
   const {record} = JSON.parse(readFileSync(new URL('build.json', site)));
   const {rulesPage} = await import('../out/site/rules.mjs');
-  const text = rulesPage(record).replace(/<br>|<\/?(tr|td|th|span)[^>]*>/g, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+  const {DEFAULTS, recorded} = await import('../out/site/table-rules.mjs');
+  assert.deepEqual(recorded(record, DEFAULTS), record, 'the defaults to choose from are the ones of the build');
+  const read = rules => rulesPage(recorded(record, {...DEFAULTS, ...rules}))
+    .replace(/<br>|<\/?(tr|td|th|span)[^>]*>/g, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+  const text = read({});
   assert.match(text, /底 100 每台 20，無上限 .*莊家 收付加 1 台/);
   assert.match(text, /1 台 圈風牌 .* 2 台 .* 3 台 門清自摸 .*32 台 天胡/);
   for (const [name, label] of Object.entries(record.scoring.labels)) {
     if (name !== 'dealer') assert.equal(text.split(` ${label} `).length, name === 'zimo' ? 3 : 2, label);
   }
-  // The restrictions are written out, so a changed default must change the page too.
-  for (const [name, value] of Object.entries({allow_upstream_gang:false, allow_immediate_kakan_after_pong:false,
-    allow_same_tile_discard_after_chi:false, allow_other_end_discard_after_chi:false,
-    allow_same_tile_discard_after_pong:false, allow_open_kong_draw_win:false, pass_blocks_pong:true,
-    pass_blocks_wins:true, dead_wall_mode:'fixed'})) assert.equal(record.rules[name], value, name);
+  assert.match(text, /吃 當次不能打同一種牌，或該組順子的另一端 碰 當次不能打同一種牌，也不能加槓 槓 不能明槓上家的牌 明槓補進的牌不能自摸 過碰 .* 過水 .*除了花胡都不能胡/);
+  assert.equal(record.rules.dead_wall_mode, 'fixed');
+
+  // A rule that is off is not on the page, and neither is a tai that cannot be won.
+  const loose = read({pass_blocks_wins:false, pass_blocks_pong:false, allow_upstream_gang:true,
+    allow_immediate_kakan_after_pong:true, allow_open_kong_draw_win:true, allow_same_tile_discard_after_chi:true,
+    allow_other_end_discard_after_chi:true, allow_same_tile_discard_after_pong:true, tai_cap:8});
+  assert.match(loose, /上限 8 台 .*限制 搶胡/);
+  assert.match(read({allow_same_tile_discard_after_chi:true, allow_immediate_kakan_after_pong:true}),
+    /吃 當次不能打該組順子的另一端 碰 當次不能打同一種牌 槓/);
+  assert.doesNotMatch(read({include_flowers:false}), /正花|花槓|花胡|七搶一|八仙/);
+  assert.match(read({own_flower_tai:false}), /花槓/);
+  assert.doesNotMatch(read({own_flower_tai:false}), /正花/);
+  assert.doesNotMatch(read({enable_flower_wins:false}), /花胡|七搶一|八仙/);
+  assert.match(read({allow_open_kong_draw_win:true}), /聽牌時明槓卻沒補到胡的牌後/);
+});
+
+test('chosen rules hold for the whole table, its reports and the next table', async () => {
+  reset();
+  const {DEFAULTS} = await import('../out/site/table-rules.mjs');
+  const rules = {...DEFAULTS, base_points:30, tai_points:7, tai_cap:2, include_flowers:false, allow_upstream_gang:true};
+  let tab = await open(), state = await tab.request('/api/practice', {});
+  assert.equal(state.rules_label, '場規 100/20・有花');
+  const label = async change => (await tab.request('/api/rules', {rules:{...DEFAULTS, ...change}})).rules_label;
+  assert.equal(await label({include_flowers:false, own_flower_tai:false}), '場規 100/20・無花');
+  assert.equal(await label({own_flower_tai:false}), '場規 100/20・有花・自訂規則');
+  assert.equal(await label(rules), '場規 30/7・無花・自訂規則');
+  for (const wrong of [null, {}, {...rules, base_points:-1}, {...rules, tai_points:1.5}, {...rules, tai_cap:0},
+    {...rules, base_points:10001}, {...rules, include_flowers:1}, {...rules, extra:true}]) {
+    await assert.rejects(tab.request('/api/rules', {rules:wrong}), /有誤/);
+  }
+  tab = await open();
+  assert.deepEqual((await tab.request('/api/practice', {})).rules, rules, 'kept before the first hand');
+  await assert.rejects(tab.request('/api/start', {rules:DEFAULTS}), /其他分頁更新/);
+  state = await start(tab);
+  await assert.rejects(tab.request('/api/rules', {rules:DEFAULTS}), /下一場/);
+  for (let won = 0, hand = 1; won < 3; hand++) {
+    assert.ok(hand < 40);
+    while (!state.done) {
+      state = await tab.request('/api/action', choose(state));
+      assert.ok(state.players.every(player => !player.flowers.length));
+    }
+    tab = await open();
+    assert.deepEqual(await tab.request(`/api/state?table=${state.session_id}`), settled(state));
+    assert.deepEqual([state.settlement.base_points, state.settlement.tai_points, state.settlement.tai_cap], [30, 7, 2]);
+    if (state.winner !== null) {
+      won++;
+      for (const paid of state.settlement.payments.filter(points => points < 0)) {
+        assert.ok([-30, -37, -44].includes(paid), `paid ${paid}`);
+      }
+    }
+    await tab.request('/api/report', {text:'局', round:state.round, screen:'', error:''});
+    state = await tab.request('/api/next', {});
+  }
+  const checked = replayed(reports);
+  assert.equal(checked.stdout.trim(), JSON.stringify(reports.map(() => [true, 30, false])), checked.stderr);
+  await finish(tab, state);
+  state = await tab.request('/api/new', {});
+  assert.deepEqual(state.rules, rules, 'the next table starts from the last choice');
+  stored.delete('mahjong16-solo-table');
+  assert.deepEqual((await (await open()).request('/api/practice', {})).rules, rules);
+});
+
+test('a hand saved before rules could be chosen goes on with the defaults', async () => {
+  reset();
+  const [tab, state] = await begin();
+  await tab.request('/api/action', choose(state));
+  const now = await tab.request('/api/state'), saved = JSON.parse(stored.get('mahjong16-solo-table'));
+  delete saved.rules;
+  stored.set('mahjong16-solo-table', JSON.stringify({...saved, format:1}));
+  const again = await open();
+  assert.equal((await again.request('/api/home')).notice, '');
+  assert.deepEqual(await again.request(`/api/state?table=${state.session_id}`), now);
+  await finish(again, now);
 });
 
 test('the record adds each hand once, survives a new table and can be cleared', async () => {
@@ -212,7 +296,7 @@ test('refused requests change nothing', async () => {
   await assert.rejects(tab.request('/api/action', {type:'ANGANG', tile:99}), /已失效/);
   await assert.rejects(tab.request('/api/action', {type:'NOTHING'}), /已失效/);
   await assert.rejects(tab.request('/api/next', {}), /尚未結束/);
-  await assert.rejects(tab.request('/api/start', {}), /已開局/);
+  await assert.rejects(start(tab), /已開局/);
   await assert.rejects(tab.request('/api/new', {}), /尚未結束/);
   await assert.rejects(tab.request('/api/practice', {}), /未打完/);
   await assert.rejects(tab.request('/api/rooms', {}), /不支援/);
@@ -225,7 +309,8 @@ test('a table from other rules, or a damaged one, is dropped with a notice', asy
     saved => { saved.hand.steps[0][1] = 0x7fff; }, saved => { saved.hand.start.pop(); },
     saved => { saved.hand.start[30] = 77; }, saved => { delete saved.hand.steps; },
     saved => { saved.hand.steps.push([0]); }, saved => { saved.hand.steps.pop(); },
-    saved => { delete saved.levels; }, saved => { saved.hand.start = {}; },
+    saved => { delete saved.levels; }, saved => { delete saved.rules; }, saved => { saved.rules.include_flowers = false; },
+    saved => { saved.rules.tai_points = '20'; }, saved => { saved.hand.start = {}; },
     saved => { saved.hand.start[0] = 0; }, saved => { saved.hand.start[3] = 4; },
     saved => { saved.hand.start[18] = 257; }, saved => { saved.done = true; },
     saved => { saved.moves++; }, saved => { saved.hand = null; }, saved => { delete saved.hand; }]) {
@@ -331,7 +416,7 @@ test('a report from an older tab never carries another table', async () => {
   const two = await open();
   await finish(two, await two.request(`/api/state?table=${state.session_id}`));
   await two.request('/api/new', {});
-  await two.request('/api/start', {});
+  await start(two);
   await one.request('/api/report', {text:'卡住', round:1, screen:'', error:''});
   assert.equal(reports[0].text, '卡住');
   assert.equal(reports[0].log, null);
@@ -370,21 +455,15 @@ test('a report carries the hand it was opened on, and that hand replays', async 
   assert.deepEqual(reports.map(report => report.log?.setup.wall.length), [144, 144, undefined]);
   assert.notEqual(reports[0].log.hand_id, reports[1].log.hand_id);
   assert.ok(!JSON.stringify(reports).includes('玩家'), 'no player name');
-  const checked = spawnSync('.venv/bin/python', ['-c', `
-import json, sys
-sys.path[:0] = ['.', 'solo/tools']
-from open_report import full_record
-from domain.gameplay.recording import replay_hand
-print([replay_hand(full_record(report['log'])).done for report in json.load(sys.stdin)[:2]])
-`], {input:JSON.stringify(reports), encoding:'utf8'});
-  assert.equal(checked.stdout.trim(), '[True, False]', checked.stderr);
+  const checked = replayed(reports.slice(0, 2));
+  assert.equal(checked.stdout.trim(), '[[true,100,true],[false,100,true]]', checked.stderr);
 });
 
 test('a hand in play is given up only when asked to, and stays out of the record', async () => {
   reset();
   const tab = await open();
   const first = await tab.request('/api/practice', {});
-  await tab.request('/api/start', {});
+  await start(tab);
   await assert.rejects(tab.request('/api/practice', {}), /尚有未打完/);
   const home = await tab.request('/api/home');
   assert.equal(home.table, first.session_id);
