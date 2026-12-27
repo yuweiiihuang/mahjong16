@@ -637,10 +637,11 @@ main{height:100%;padding:0}
  .table-progress .connection:not(.is-offline){display:none}
  .table-progress .is-offline{position:fixed;left:50vw;top:30vh;transform:translateX(-50%);padding:8px 16px;border-radius:9px;background:var(--danger);color:#fff9e9;font-size:var(--fs-base);white-space:nowrap}
  .table-progress .is-offline span{color:inherit;font-size:inherit}
- .seat{transform:scale(var(--table-zoom,1));transform-origin:0 0}
+ .seat{width:max-content;transform:scale(var(--table-zoom,1));transform-origin:0 0}
  .seat-person{gap:5px;padding:3px 6px;white-space:nowrap}
  .seat-person .avatar{width:26px;height:26px}
- .seat-person .player-info{max-width:none}
+ .seat-person .player-info{max-width:none;min-width:0}
+ .seat>.seat-person{box-sizing:border-box;max-width:100%}
  .seat-person .player-name{max-width:5em}
  .my-heading{left:var(--phone-left,8px)}
  /* The own plate stays within PHONE.name.width beside the own flowers: the name gives way, never the

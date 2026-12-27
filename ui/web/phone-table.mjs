@@ -17,6 +17,7 @@ export const PHONE = {
 };
 const ANGLES = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
 const LEFT_FLOWERS_FAR = -5.86; // four full-size flowers beyond the left river
+const OPPOSITE_FLOWERS = 4.7; // longest row of opposite flowers, up to the right river
 const TILT = .36, SLOTS = 17, TILE_ASPECT = 1.4, OWN_MELD = .92;
 
 /** Screen boxes, in CSS pixels, for the hand and the controls around it. */
@@ -64,26 +65,43 @@ export function fitPhoneCamera(camera, width, height, safe, frame, replaying = f
   camera.updateMatrixWorld();
   // The side rows start below the boxes along the top edge.
   let rowFar = PHONE.far.z;
-  while (point(row.x, .65, rowFar).y < top + 38 * frame.scale) rowFar += .05;
+  while (rowFar < 0 && point(row.x, .65, rowFar).y < top + 38 * frame.scale) rowFar += .05;
   return rowFar;
 }
 
-/** Room beside the names on the left. By the own name in the lower corner: `rowNear`, where the left
- * seat's row ends above it, and `flowers`, where the own flowers may start. By the left seat's name:
- * `leftFar`, how far back that seat's flowers may reach given the right end of the name in pixels. */
+/** Room between the tiles and the names. By the own name in the lower corner: `rowNear`, where the
+ * left seat's row ends above it, and `flowers`, where the own flowers may start. Along the top edge,
+ * in pixels: `opposite`, where the opposite name must end; `right`, where the right name may start,
+ * which leaves half the size for that many opposite flowers. On the table: `flowersEnd`, the room for
+ * those flowers before the right name; and `leftFar`, how far back the left flowers may reach given
+ * the number of rows, the end of the left name and the start of the opposite one. */
 export function phoneCorner(camera, width, height, frame) {
   const point = (x, z, y = 0) => project(camera, width, height, [x, y, z]), { x, near } = PHONE.side;
+  const { far, river, flower } = PHONE, namesEnd = 7 + 38 * frame.scale;
   const top = frame.handTop - 6 - PHONE.name.height * frame.scale;
+  // Every search stops at a limit, so a window too low for the table still gets a layout.
   let rowNear = near;
-  while (point(-x, rowNear).y > top - 2) rowNear -= .05;
+  while (rowNear > 2 && point(-x, rowNear).y > top - 2) rowNear -= .05;
   const z = PHONE.river.near + PHONE.river.row + TILE_ASPECT / 2, unit = point(1, z).x - width / 2;
   let below = LEFT_FLOWERS_FAR;
   const outer = -PHONE.river.side - 2 * PHONE.river.row - TILE_ASPECT / 2;
-  while (point(outer, below, .3).y < 7 + 38 * frame.scale) below += .03;
+  while (below < 0 && point(outer, below, .3).y < namesEnd) below += .03;
   // Everything further back lies to the right of this point.
   const beside = point(outer, below).x - 3;
+  const rowEnd = rows => point(outer + rows * TILE_ASPECT * flower.scale * 1.05, LEFT_FLOWERS_FAR, .4).x + 3;
+  const halfRiver = river.own / 2 * river.pitch, secondRow = -river.near - river.row - TILE_ASPECT / 2;
+  const row = point(-halfRiver, secondRow, .4), rowRight = point(halfRiver, secondRow, .4);
+  let opposite = point(far.x - far.length / 2, far.z, .8).x;
+  if (row.y < namesEnd) opposite = Math.min(opposite, row.x);
   return { rowNear, flowers: (frame.left + PHONE.name.width * frame.scale + 4 - width / 2) / unit,
-    leftFar: nameEnd => nameEnd <= beside ? LEFT_FLOWERS_FAR : below };
+    opposite,
+    right: flowers => Math.max(point(far.x + far.length / 2, far.z, .8).x,
+      rowRight.y < namesEnd
+        ? point(halfRiver + .03 + Math.min(OPPOSITE_FLOWERS, flowers * flower.pitch) / 2, secondRow, .4).x : 0),
+    flowersEnd: nextName => rowRight.y < namesEnd ? Math.min(OPPOSITE_FLOWERS,
+      (nextName - 3 - width / 2) / (point(1, secondRow, .4).x - width / 2) - halfRiver - .03) : OPPOSITE_FLOWERS,
+    leftFar: (rows, nameEnd, nextName) =>
+      nameEnd <= beside && rowEnd(rows) <= nextName ? LEFT_FLOWERS_FAR : below };
 }
 
 function seatGroup(view, pid, x, z) {
@@ -123,11 +141,14 @@ function addFlowers(view, pid, flowers) {
   // Four in a row, then more rows inwards. The opposite seat has no room for a second row, so its
   // single row shrinks to end before the melds on the right.
   const inRow = seat === 2 ? Math.max(4, flowers.length) : 4;
-  const room = seat === 0 ? edge - .03 - view.phone.corner.flowers : seat === 2 ? 4.7
-    // The left ones pass beside the name of their owner, or end below it.
-    : seat === 3 ? edge - .03 + PHONE.side.shift[3]
-      - view.phone.corner.leftFar(view.leftNameEnd?.() ?? Infinity) : Infinity;
-  const fit = Math.min(1, room / (Math.min(inRow, flowers.length) * pitch)), size = scale * fit;
+  const { corner } = view.phone, names = seat > 1 && view.topNames?.();
+  const room = seat === 0 ? edge - .03 - corner.flowers : seat === 2
+    ? corner.flowersEnd(names ? names.right : Infinity)
+    // The left ones pass between the left and the opposite name, or end below them.
+    : seat === 3 ? edge - .03 + PHONE.side.shift[3] - corner.leftFar(Math.ceil(flowers.length / inRow),
+      names ? names.leftEnd : Infinity, names ? names.opposite : 0) : Infinity;
+  const fit = Math.max(.3, Math.min(1, room / (Math.min(inRow, flowers.length) * pitch)));
+  const size = scale * fit;
   const outer = (side ? 2 : 1) * row + TILE_ASPECT / 2 - size * TILE_ASPECT / 2;
   flowers.forEach((id, i) => add(id, group, edge - (i % inRow + .5) * pitch * fit - .03,
     outer - Math.floor(i / inRow) * TILE_ASPECT * size * 1.05, size));
