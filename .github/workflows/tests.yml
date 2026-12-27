@@ -64,7 +64,7 @@ jobs:
         with:
           node-version: 22
       - name: Table, reload and report tests
-        run: node --test solo/tools/local.test.mjs solo/tools/cloudflare.test.mjs
+        run: node --test solo/tools/local.test.mjs
       - name: Compare with the Python table
         run: |
           cargo build --locked --release --manifest-path solo/Cargo.toml

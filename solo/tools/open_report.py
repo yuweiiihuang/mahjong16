@@ -1,8 +1,8 @@
 """Turn a report into a full, verified hand record for `python -m app.replay`.
 
-python solo/tools/open_report.py REPORT HAND.json
+python solo/tools/open_report.py REPORT.json HAND.json
 
-REPORT is a file kept by trial.py, or the text of an issue filed by cloudflare/worker.mjs.
+REPORT.json is what the page sent; trial.py keeps each one in such a file.
 """
 from __future__ import annotations
 
@@ -28,13 +28,7 @@ def full_record(log: dict) -> dict:
 
 
 def main(source: Path, target: Path) -> None:
-    text = source.read_text('utf-8')
-    if not text.startswith('{'):
-        # Only this heading is not indented; the player may have written anything else.
-        _, heading, text = text.replace('\r', '').partition('\n回報資料：\n')
-        if not heading:
-            sys.exit('This report has no hand.')
-    report = json.loads(text)
+    report = json.loads(source.read_text('utf-8'))
     for name in ('version', 'screen', 'error', 'text'):
         # Strangers write these, so nothing in them may control the terminal.
         print(''.join(c if c.isprintable() or c == '\n' else '\ufffd' for c in str(report[name])))
