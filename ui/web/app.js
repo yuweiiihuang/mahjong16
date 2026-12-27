@@ -718,8 +718,9 @@ function render(){
   $('me').replaceChildren(person(0));
   $('flowers').replaceChildren();
   if(state.flowers.length){const label=document.createElement('small');label.textContent='花牌';$('flowers').append(label);for(const id of state.flowers)$('flowers').append(tile(id,true));}
-  renderActions();renderTing();renderHand();
+  // Before the names are placed: they are measured against the menu button, which .starting hides.
   document.querySelector('.table').classList.remove('starting');
+  renderActions();renderTing();renderHand();
   document.querySelector('.table').classList.add('dressed');
 }
 function beep(){
