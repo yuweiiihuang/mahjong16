@@ -174,7 +174,12 @@ function person(pid) {
   const name = escapeHtml(names[pid]);
   const bot = replay ? state.replay_humans?.[pid] === false
     : state.room ? (!state.room.members[pid].human || state.room.members[pid].bot_controlled) : pid !== 0;
-  wrap.innerHTML = `<div class="avatar-wrap"><div class="avatar a${pid}">${escapeHtml(Array.from(names[pid])[0])}</div></div><div class="player-info"><strong><span class="player-name" title="${name}">${name}</span></strong><small>${state.totals[pid]} 點</small><span class="player-badges">${state.dealer === pid ? `<span class="dealer" aria-label="莊家${state.dealer_streak ? `，連莊 ${state.dealer_streak}` : '，起莊'}">莊</span>` : ''}${state.players[pid].ting ? '<span class="ting-status" aria-label="已宣告聽牌">聽</span>' : ''}${pid === 0 && state.win_blocked && hints ? '<span class="ting-status pass-status" title="下次摸到不能胡的牌並打出後，才能再胡" aria-label="過水中，暫時不能胡">過水</span>' : ''}</span></div>`;
+  // 過水 takes the place of 聽 on the player's own screen; everyone else keeps seeing 聽.
+  const ting = state.players[pid].ting, passing = pid === 0 && state.win_blocked && hints;
+  const status = passing
+    ? `<span class="ting-status pass-status" title="下次摸到不能胡的牌並打出後，才能再胡" aria-label="${ting ? '已宣告聽牌，' : ''}過水中，暫時不能胡">過水</span>`
+    : ting ? '<span class="ting-status" aria-label="已宣告聽牌">聽</span>' : '';
+  wrap.innerHTML = `<div class="avatar-wrap"><div class="avatar a${pid}">${escapeHtml(Array.from(names[pid])[0])}</div></div><div class="player-info"><strong><span class="player-name" title="${name}">${name}</span></strong><small>${state.totals[pid]} 點</small><span class="player-badges">${state.dealer === pid ? `<span class="dealer" aria-label="莊家${state.dealer_streak ? `，連莊 ${state.dealer_streak}` : '，起莊'}">莊</span>` : ''}${status}</span></div>`;
   if (bot) {
     const degraded = Boolean(state.ai_degraded?.[pid]);
     const indicator = botIndicator({used:true,level:degraded ? 'standard' : state.ai_hand_levels?.[pid] || state.ai_levels?.[pid] || 'unknown',
