@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../../ui/web/vendor/three.module.js';
+import vm from 'node:vm';
+import { appContext } from './app-context.mjs';
 import { MahjongTableView, dieFaces } from '../../ui/web/table3d.js';
-import { PHONE, placePhoneHand, placePhoneRiver, placePhoneSeat } from '../../ui/web/phone-table.mjs?v=wide-41';
+import { PHONE, placePhoneHand, placePhoneRiver, placePhoneSeat } from '../../ui/web/phone-table.mjs?v=wide-43';
 
 test('safe-area CSS includes wide landscape touch phones without matching wide desktops', () => {
   const css=readFileSync(new URL('../../ui/web/style.css',import.meta.url),'utf8');
@@ -82,7 +84,7 @@ function phoneView(t) {
     view.resize();
   }};
 }
-const PHONES=[[874,338,62,62,20],[874,292,62,62,20],[874,402,62,62,20],[956,440,62,62,20],
+const PHONES=[[874,338,62,62,20],[859,287,60,60,0],[874,292,62,62,20],[874,402,62,62,20],[956,440,62,62,20],
   [667,311,0,0,0],[640,280,0,0,0]];
 
 test('phone framing fills the width with the hand and keeps full rivers and melds clear of it', t => {
@@ -125,15 +127,32 @@ test('phone flowers and the centre stay clear of every other tile', t => {
   const centre=new THREE.Box3(new THREE.Vector3(-2.2,0,-1.7),new THREE.Vector3(3.7,.3,1.7));
   centre.min.multiplyScalar(PHONE.center); centre.max.multiplyScalar(PHONE.center);
   for (const size of PHONES) for (const rivers of [8,11,16,18,20,24]) for (const melds of [0,2,4,5]) {
-    for (const flowers of [1,4,8]) {
+    for (const flowers of [1,3,4,5,8]) {
       resize(...size); view.tiles.clear();
       const state={rivers:Array.from({length:4},()=>Array.from({length:rivers},(_,i)=>i)),
         players:Array.from({length:4},()=>({count:16-3*melds,has_drawn:false,
           melds:Array.from({length:melds},()=>({type:'PONG',tiles:[1,1,1]})),
           flowers:Array.from({length:flowers},(_,i)=>34+i)}))};
+      const {frame}=view.phone;
+      // The left name, short and long: its owner's flowers pass beside it or end below it.
+      const nameEnd=frame.left+(melds%4?125:150)*frame.scale;
+      view.topNames=()=>({leftEnd:nameEnd,opposite:Infinity,right:Infinity});
       for (let pid=0;pid<4;pid++) { placePhoneSeat(view,pid,state); placePhoneRiver(view,pid,state.rivers[pid],null); }
       view.tiles.updateMatrixWorld(true);
+      const plate={left:frame.left,right:frame.left+PHONE.name.width*frame.scale,
+        top:frame.handTop-6-PHONE.name.height*frame.scale,bottom:frame.handTop-6};
       const boxes=[];
+      view.tiles.traverse(node=>{
+        if (node.userData.id===undefined) return;
+        const {min,max}=new THREE.Box3().setFromObject(node), points=[];
+        for (const x of [min.x,max.x]) for (const y of [min.y,max.y]) for (const z of [min.z,max.z]) points.push(view.project([x,y,z]));
+        const xs=points.map(p=>p.x), ys=points.map(p=>p.y);
+        assert.ok(Math.max(...xs)<=plate.left+1||Math.min(...xs)>=plate.right-1
+          ||Math.max(...ys)<=plate.top+1||Math.min(...ys)>=plate.bottom-1,
+        `tile ${node.userData.id} under the own name: ${size}, ${rivers} discards, ${melds} melds, ${flowers} flowers`);
+        if (node.userData.id>=34&&max.x<-7) assert.ok(Math.min(...xs)>=nameEnd-1||Math.min(...ys)>=6+34*frame.scale,
+          `flower ${node.userData.id} under the left name: ${size}, ${melds} melds, ${flowers} flowers`);
+      });
       view.tiles.traverse(node=>{ if (node.userData.id!==undefined) boxes.push({id:node.userData.id,
         box:new THREE.Box3().setFromObject(node).expandByScalar(-.005)}); });
       const label=`${size}, ${rivers} discards, ${melds} melds, ${flowers} flowers`;
@@ -143,6 +162,122 @@ test('phone flowers and the centre stay clear of every other tile', t => {
           `flower ${flower.id} at ${flower.box.min.x.toFixed(2)},${flower.box.min.z.toFixed(2)} hits ${other.id} at ${other.box.min.x.toFixed(2)},${other.box.min.z.toFixed(2)}: ${label}`);
       }
     }
+  }
+});
+
+test('phone flowers and melds lie at the owner\'s left hand, as on the full table', t => {
+  const {view,resize}=phoneView(t);
+  view.addMeld=(pid,meld,group,x,z)=>{ meld.tiles.forEach((id,i)=>{
+    const tile=view.makeTile(id,false); tile.position.x=x+i; tile.position.z=z; group.add(tile);}); return x+3.3; };
+  view.topNames=()=>({leftEnd:0,opposite:Infinity,right:Infinity});
+  const player={count:10,has_drawn:false,flowers:[34,35,36,37,38],
+    melds:[1,2].map(id=>({type:'PONG',tiles:[id,id,id]}))};
+  const state={rivers:Array(4).fill([0]),players:Array(4).fill(player),
+    hand:[1],drawn:null,legal_actions:[]};
+  for (const desktop of [true,false]) for (const size of PHONES) for (const pid of [0,1,2,3]) {
+    view.container.desktop=desktop; resize(...size); view.tiles.clear();
+    view.addConcealed(pid,state,null,[0,1,2,3]);
+    view.tiles.updateMatrixWorld(true);
+    // From the middle of the table towards the owner, and from there to the owner's left.
+    const [outX,outZ]=[[0,1],[1,0],[0,-1],[-1,0]][pid], left=[[-1,0],[0,1],[1,0],[0,-1]][pid];
+    const spots=[];
+    view.tiles.traverse(tile=>{ if (tile.userData.id===undefined) return;
+      const {x,z}=tile.getWorldPosition(new THREE.Vector3());
+      spots.push({id:tile.userData.id,left:x*left[0]+z*left[1],out:x*outX+z*outZ}); });
+    const label=`${desktop?'desktop':size}, seat ${pid}`;
+    const flowers=spots.filter(({id})=>id>=34), melds=spots.filter(({id})=>id===1||id===2);
+    const backs=spots.filter(({id})=>id===null);
+    // The phone's side rows may pass each other, so compare their middles.
+    const middle=list=>list.reduce((sum,spot)=>sum+spot.left,0)/list.length;
+    // The phone's own hand and melds have a layer of their own in front of the table.
+    if (pid) assert.ok(middle(melds)>middle(backs),`melds: ${label}`);
+    // Long sides touch: the second flower lies further left, level with the first.
+    assert.ok(flowers[1].left>flowers[0].left+.4,`flowers grow to the left: ${label}`);
+    if (!desktop) {
+      const scale=view.tiles.children.flatMap(group=>group.children).find(tile=>tile.userData.id===34).scale.x;
+      if (pid===0) assert.ok(scale>PHONE.flower.scale*.98,`own flowers keep their size: ${label}`);
+      assert.ok(flowers[1].left-flowers[0].left<scale*1.09,`long sides touch: ${label}`);
+      const {river:shape}=PHONE, rows=pid%2?3:2;
+      const outer=(pid%2?shape.side:shape.near)+(rows-1)*shape.row+.7;
+      assert.ok(Math.abs(flowers[0].out+.7*scale-outer)<1e-6,`level with the river: ${label}`);
+    }
+    assert.ok(Math.abs(flowers[1].out-flowers[0].out)<1e-6,`flowers share a row: ${label}`);
+    const rows=new Set(flowers.map(({out})=>out.toFixed(3))).size;
+    assert.equal(rows,!desktop&&pid===2?1:2,`four flowers fill a row: ${label}`);
+    const river=(pid%2===0?PHONE.river.own:PHONE.side.columns)/2;
+    if (!desktop) assert.ok(flowers[0].left>river-.6,`flowers lie beside the river: ${label}`);
+  }
+});
+
+// The real name layout, with plates that are as wide as their text and respect a width limit.
+function nameLayout(view, widths) {
+  const seats=Object.fromEntries([1,2,3].map(pid=>[`seat-${pid}`,{style:{},firstElementChild:{},
+    get offsetWidth() { return Math.min(widths[pid],parseFloat(this.style.maxWidth)||Infinity); }}]));
+  const {frame}=view.phone, table=view.container.clientWidth;
+  const box=rect=>({getBoundingClientRect:()=>rect});
+  const elements={'.table':box({left:0}),'.table-toolbar .brand':box({right:frame.left+40*frame.scale}),
+    '.my-heading':{style:{}},'.action-bar':{style:{setProperty() {}}}};
+  const context=appContext({state:null,playbackFrame:null,
+    document:{querySelector:selector=>elements[selector]},
+    $:id=>seats[id]||{'table-menu':box({left:frame.right-40*frame.scale}),me:{offsetWidth:PHONE.name.width},
+      'ting-panel':{hidden:true,style:{setProperty() {}}}}[id]});
+  const source=readFileSync(new URL('../../ui/web/app.js',import.meta.url),'utf8');
+  vm.runInContext(source.slice(source.indexOf('const fullNames'),source.indexOf('function actionButton(')),context);
+  return {seats,context};
+}
+
+test('long phone names give way to the tiles and to each other', t => {
+  const {view,resize}=phoneView(t);
+  view.makeTile=(id,standing)=>{
+    const tile=new THREE.Group();
+    tile.add(new THREE.Mesh(new THREE.BoxGeometry(...(standing?[1,1.4,.42]:[1,.42,1.4]))));
+    tile.position.y=standing?.705:.235; tile.userData={id};
+    return tile;
+  };
+  view.addMeld=(pid,meld,group,x,z)=>meld.tiles.forEach((id,i)=>{
+    const tile=view.makeTile(id,false); tile.position.x=x+i*1.045; tile.position.z=z; group.add(tile);});
+  for (const replaying of [false,true]) for (const size of PHONES) for (const plate of [79,103,124]) {
+    view.container.insets['--table-replaying']='';
+    for (const other of [79,124]) for (const count of [0,4,8]) for (const discards of [4,24]) {
+      resize(...size);
+      if (replaying) { view.container.insets['--table-replaying']='1'; view.resize(); }
+      view.tiles.clear();
+      const {seats,context}=nameLayout(view,{1:plate,2:other,3:plate});
+      const flowers=Array.from({length:count},(_,i)=>34+i), river=Array(discards).fill(1);
+      const state=context.state={seating_order:[0,1,2,3],rivers:Array(4).fill(river),
+        players:Array.from({length:4},()=>({count:13,has_drawn:true,flowers,
+          melds:[{type:'PONG',tiles:[1,1,1]}]}))};
+      view.topNames=()=>context.topNames(view);
+      for (let pid=0;pid<4;pid++) { placePhoneSeat(view,pid,state); placePhoneRiver(view,pid,river,null); }
+      context.placePhoneOverlays(view,state);
+      view.tiles.updateMatrixWorld(true);
+      const {scale}=view.phone.frame, label=`${size}, names ${plate}/${other}, ${count} flowers, ${discards} discards, replay ${replaying}`;
+      const plates=[3,2,1].map(pid=>{ const left=parseFloat(seats[`seat-${pid}`].style.left);
+        return {pid,left,right:left+seats[`seat-${pid}`].offsetWidth*scale,bottom:parseFloat(seats[`seat-${pid}`].style.top)+32*scale}; });
+      assert.ok(plates[0].right<=plates[1].left&&plates[1].right<=plates[2].left,`names apart: ${label}`);
+      for (const {pid,left,right} of plates) assert.ok(right-left>=Math.min(70,plate,other)*scale,`name ${pid} too short (${((right-left)/scale).toFixed()}): ${label}`);
+      view.tiles.traverse(node=>{
+        if (!node.isMesh) return;
+        const {width,height,depth}=node.geometry.parameters, xs=[], ys=[];
+        for (const x of [-.5,.5]) for (const y of [-.5,.5]) for (const z of [-.5,.5]) {
+          const p=view.project(node.localToWorld(new THREE.Vector3(x*width,y*height,z*depth)).toArray());
+          xs.push(p.x); ys.push(p.y);
+        }
+        for (const {pid,left,right,bottom} of plates) assert.ok(Math.max(...xs)<=left+1||Math.min(...xs)>=right-1||Math.min(...ys)>=bottom-1,
+          `name ${pid} covers tile ${node.parent.userData.id}: ${label}`);
+      });
+    }
+  }
+});
+
+test('a window too low for the table still gets a layout', t => {
+  const {view,resize}=phoneView(t);
+  view.addMeld=()=>{};
+  const seat={count:16,has_drawn:false,melds:[],flowers:[34,35,36,37]};
+  for (const height of [200,150,90,40]) {
+    resize(874,height,62,62,20); view.tiles.clear();
+    for (let pid=0;pid<4;pid++) placePhoneSeat(view,pid,{players:Array(4).fill(seat)});
+    view.tiles.traverse(tile=>{ if (tile.userData.id!==undefined) assert.ok(tile.scale.x>0,`${height}px high`); });
   }
 });
 

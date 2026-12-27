@@ -174,7 +174,12 @@ function person(pid) {
   const name = escapeHtml(names[pid]);
   const bot = replay ? state.replay_humans?.[pid] === false
     : state.room ? (!state.room.members[pid].human || state.room.members[pid].bot_controlled) : pid !== 0;
-  wrap.innerHTML = `<div class="avatar-wrap"><div class="avatar a${pid}">${escapeHtml(Array.from(names[pid])[0])}</div></div><div class="player-info"><strong><span class="player-name" title="${name}">${name}</span></strong><small>${state.totals[pid]} 點</small><span class="player-badges">${state.dealer === pid ? `<span class="dealer" aria-label="莊家${state.dealer_streak ? `，連莊 ${state.dealer_streak}` : '，起莊'}">莊</span>` : ''}${state.players[pid].ting ? '<span class="ting-status" aria-label="已宣告聽牌">聽</span>' : ''}${pid === 0 && state.win_blocked && hints ? '<span class="ting-status" title="下次摸到不能胡的牌並打出後，才能再胡" aria-label="過水中，暫時不能胡">過水</span>' : ''}</span></div>`;
+  // 過水 takes the place of 聽 on the player's own screen; everyone else keeps seeing 聽.
+  const ting = state.players[pid].ting, passing = pid === 0 && state.win_blocked && hints;
+  const status = passing
+    ? `<span class="ting-status pass-status" title="摸到不能胡的牌，再打出一張後，才能再胡" role="img" aria-label="${ting ? '已宣告聽牌，' : ''}過水中，暫時不能胡">過水</span>`
+    : ting ? '<span class="ting-status" role="img" aria-label="已宣告聽牌">聽</span>' : '';
+  wrap.innerHTML = `<div class="avatar-wrap"><div class="avatar a${pid}">${escapeHtml(Array.from(names[pid])[0])}</div></div><div class="player-info"><strong><span class="player-name" title="${name}">${name}</span></strong><small>${state.totals[pid]} 點</small><span class="player-badges">${state.dealer === pid ? `<span class="dealer" role="img" aria-label="莊家${state.dealer_streak ? `，連莊 ${state.dealer_streak}` : '，起莊'}">莊</span>` : ''}${status}</span></div>`;
   if (bot) {
     const degraded = Boolean(state.ai_degraded?.[pid]);
     const indicator = botIndicator({used:true,level:degraded ? 'standard' : state.ai_hand_levels?.[pid] || state.ai_levels?.[pid] || 'unknown',
@@ -303,6 +308,7 @@ function syncProjection(view) {
   const positions = {2:[0,2.5,-10.3],3:[-12.2,2.2,-3.1],1:[12.2,2.2,-3.1]};
   const order = state.seating_order;
   for (const pid of [1,2,3]) {
+    $(`seat-${pid}`).style.maxWidth = '';
     const seat = (order.indexOf(pid) - order.indexOf(0) + 4) % 4;
     const p=view.project(positions[seat]); const el=$(`seat-${pid}`);
     const halfHeight=el.offsetHeight*(view.zoom || 1)/2;
@@ -311,40 +317,58 @@ function syncProjection(view) {
   }
   positionMeldCue();
 }
+const fullNames = new WeakMap(); // measured once per name plate, as this runs for every frame
+// Lays the names along the top edge on phones, in pixels from the table's left edge. The left and
+// right names take the ends. The opposite one sits just left of its tiles, so the left flowers have
+// the space between the names. A name that would reach the tiles or its neighbour is cut short.
+function topNames(view) {
+  const {frame, corner} = view.phone, gap = 6 * frame.scale, state = displayedState();
+  const order = state.seating_order, own = order.indexOf(0);
+  const edge = document.querySelector('.table').getBoundingClientRect().left;
+  const pids = [1, 2, 3].map(seat => order[(own + seat) % 4]);
+  const [right, opposite, left] = pids.map(pid => $(`seat-${pid}`));
+  const fit = (el, room) => {
+    el.style.maxWidth = `${Math.floor(Math.max(0, room) / frame.scale)}px`;
+    return el.offsetWidth * frame.scale;
+  };
+  const full = el => {
+    const plate = el.firstElementChild, size = `${view.width}x${view.height}`;
+    if (fullNames.get(plate)?.size !== size) {
+      el.style.maxWidth = '';
+      fullNames.set(plate, {size, width: el.offsetWidth * frame.scale});
+    }
+    return fullNames.get(plate).width;
+  };
+  const start = Math.max(frame.left,
+    document.querySelector('.table-toolbar .brand').getBoundingClientRect().right - edge) + gap;
+  const tiles = corner.opposite - gap, menu = $('table-menu').getBoundingClientRect().left - edge - gap;
+  const room = tiles - start - gap;
+  const leftEnd = start + fit(left, room - Math.min(full(opposite), room / 2));
+  const flowers = state.players[pids[1]].flowers.length;
+  return {left: start, leftEnd, opposite: tiles - fit(opposite, tiles - leftEnd - gap),
+    right: menu - fit(right, menu - corner.right(flowers) - gap)};
+}
 // Phones line the names up along the top edge and keep every control just above the hand.
 function placePhoneOverlays(view, state) {
-  const {frame, layout:{side:row}} = view.phone, gap = 6 * frame.scale, top = view.safeFrame.top;
-  const table = document.querySelector('.table').getBoundingClientRect();
-  const order = state.seating_order;
-  const seats = {};
-  for (const pid of [1,2,3]) {
-    seats[(order.indexOf(pid) - order.indexOf(0) + 4) % 4] = $(`seat-${pid}`);
-  }
+  const {frame} = view.phone, gap = 6 * frame.scale, top = view.safeFrame.top;
+  const order = state.seating_order, own = order.indexOf(0), names = topNames(view);
   const width = el => el.offsetWidth * frame.scale;
-  const brand = document.querySelector('.table-toolbar .brand').getBoundingClientRect();
-  // The side names take the ends of the top edge; the opposite name sits left of its tiles.
-  const x = (at, z) => view.project([at, .8, z]).x;
-  const left = Math.max(frame.left, brand.right - table.left) + gap;
-  const menu = $('table-menu').getBoundingClientRect().left - table.left;
-  const right = menu - gap;
-  const opposite = left + width(seats[3]) + gap;
-  for (const [seat, start] of [[3,left], [2,opposite], [1,right - width(seats[1])]]) {
-    seats[seat].style.left = `${start}px`; seats[seat].style.top = `${top}px`;
+  for (const [seat, start] of [[3,names.left], [2,names.opposite], [1,names.right]]) {
+    const {style} = $(`seat-${order[(own + seat) % 4]}`);
+    style.left = `${start}px`; style.top = `${top}px`;
   }
   const actionBar = document.querySelector('.action-bar'), panel = $('ting-panel');
-  // The own name leaves the corner to the melds on the left. Buttons and the hint keep their
+  // The own name lies in the lower left corner, beside the own flowers. Buttons and the hint keep their
   // places at the lower right and may cover tiles.
   const heading = document.querySelector('.my-heading');
-  const headingLeft = state.room && !state.room.started ? frame.left
-    : Math.max(frame.left, x(.65 - row.x, row.near) + gap);
   heading.style.bottom = `${view.height - frame.handTop + 6}px`;
-  heading.style.left = `${headingLeft}px`;
-  const bandLeft = headingLeft + width($('me')) + gap;
+  heading.style.left = `${frame.left}px`;
+  const bandLeft = frame.left + width($('me')) + gap;
   actionBar.style.top = `${frame.handTop - 10}px`;
   actionBar.style.setProperty('--band-left', `${bandLeft}px`);
   panel.style.top = actionBar.style.top;
   actionBar.style.right = panel.hidden ? '' : `${view.width - frame.right + width(panel) + 7 * frame.scale}px`;
-  panel.style.setProperty('--ting-max-width', `${(frame.right - headingLeft) / frame.scale}px`);
+  panel.style.setProperty('--ting-max-width', `${(frame.right - frame.left) / frame.scale}px`);
   panel.style.setProperty('--ting-max-height',
     `${Math.max(0, (frame.handTop - 10 - top - 44) / frame.scale - 56)}px`);
 }
@@ -405,7 +429,7 @@ function renderWinPass(target) {
   if (!winPass || winPass.agreed) return;
   const {action, proceed} = winPass;
   const agree = actionButton('過水', {type:'PASS'});
-  agree.title = '放掉這次胡牌。下次摸到不能胡的牌並打出後，才能再胡。';
+  agree.title = '放掉這次胡牌。摸到不能胡的牌，再打出一張後，才能再胡。';
   // Coloured like the choice that lets the win go. Discarding has no button of its own.
   if (action.type !== 'DISCARD') agree.dataset.action = action.type;
   agree.onclick = () => { winPass.agreed = true; proceed(); };
@@ -1889,9 +1913,10 @@ function setTableUrl({table, room} = {}) {
 
 const tableReady = (async () => {
   try {
-    const { MahjongTableView } = await import('./table3d.js?v=wide-42');
+    const { MahjongTableView } = await import('./table3d.js?v=wide-45');
     tableView = new MahjongTableView(document.querySelector('.table'), undefined, tileFont);
     tableView.onProject = syncProjection;
+    tableView.topNames = () => topNames(tableView);
     tableView.renderer.shadowMap.enabled = !compact;
     await tableView.ready;
     return true;
