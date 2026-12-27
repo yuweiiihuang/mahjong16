@@ -1,0 +1,14 @@
+{
+  "name": "mahjong16",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Keep no log of requests or reports.
+  "observability": {"enabled": false},
+  // Only reports and missing files run code. Files do not count toward the daily limit.
+  "assets": {"directory": "../out/live/site", "run_worker_first": ["/api/*"]},
+  "ratelimits": [{"name": "SOURCES", "namespace_id": "1601", "simple": {"limit": 2, "period": 60}}]
+  // Reports need two secrets, set with `wrangler secret put`: REPORT_REPO (OWNER/NAME of a private
+  // repository) and REPORT_TOKEN (may read and write that repository's issues, nothing else).
+}

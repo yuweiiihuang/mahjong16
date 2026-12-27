@@ -36,6 +36,8 @@
 
    格式不符時執行 `cargo +1.96 fmt` 就會改好。
 
+   改到 `solo/`、引擎或 `ui/web/` 時，另外照[單人靜態版的檢查](solo/README.md#checks)跑一次。
+
 4. 送出 PR，照範本說明原本的問題、變更和驗證結果。畫面有變時附上截圖。
 
 程式風格、檔案位置和 commit 格式見 [AGENTS.md](AGENTS.md)，人工撰寫和 AI 協作都適用。

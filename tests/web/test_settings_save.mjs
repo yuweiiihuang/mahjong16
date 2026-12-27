@@ -94,8 +94,17 @@ test('settings save syncs preferences, preserves newer dialogs and restores cont
   }
 });
 
+test('a seat without a choice keeps its level when settings are saved', () => {
+  const selects = [[3,'advanced'], [1,'standard'], [2,'advanced']]
+    .map(([seat, value]) => ({value, dataset:{aiSeat:String(seat)}}));
+  const context = vm.createContext({state:{ai_levels:['standard','advanced','standard','standard']},
+    document:{querySelectorAll:() => selects}});
+  assert.deepEqual([...vm.runInContext(`${readLevels};readAiLevels()`, context)],
+    ['standard','standard','advanced','advanced']);
+});
+
 test('public iPhone install preference stays in the tab', () => {
-  const nodes = {'home-install':{}, 'home-install-close':{}};
+  const nodes = {'home-install':{}, 'home-install-close':{}, 'install-skip':{}};
   const sessionStorage = {
     getItem:key => sessionStorage[key], setItem:(key,value) => { sessionStorage[key] = value; },
   };

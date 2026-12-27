@@ -1,0 +1,11 @@
+{
+  "name": "mahjong16",
+  "short_name": "mahjong16",
+  "lang": "zh-Hant",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#285747",
+  "theme_color": "#285747",
+  "icons": [{"src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png"}]
+}

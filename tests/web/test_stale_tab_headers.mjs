@@ -28,6 +28,19 @@ test('each write names the table and decision shown in this tab', async () => {
   assert.equal(sent['X-Mahjong16-Decision'], 'turn');
   await ctx.request('/api/next', {});
   assert.equal(sent['X-Mahjong16-Decision'], undefined);
+  await ctx.request('/api/report', {text:'x'});
+  assert.equal(sent['X-Mahjong16-Session'], 'table', 'a report is about the table shown here');
+});
+
+test('settings last until the page closes when the browser blocks or fills its storage', () => {
+  const setup = source.slice(source.indexOf('const kept ='), source.indexOf('// shortcut: carries'));
+  const failing = () => { throw new Error('blocked'); };
+  const context = vm.createContext({publicMode:false});
+  Object.defineProperty(context, 'localStorage', {get:failing});
+  assert.equal(vm.runInContext(`${setup}\nstorage.getItem('a')`, context), null);
+  assert.equal(vm.runInContext("storage.setItem('a', true); storage.getItem('a')", context), 'true');
+  const full = vm.createContext({publicMode:false, localStorage:{getItem:() => 'old', setItem:failing}});
+  assert.equal(vm.runInContext(`${setup}\nstorage.setItem('a', 'new'); storage.getItem('a')`, full), 'new');
 });
 
 test('public requests keep the seat credential out of URLs and game state', async () => {
@@ -77,7 +90,7 @@ test('expired public invitation still prompts to join with the original code', a
   });
   vm.runInContext(source.slice(source.indexOf('async function request('),
     source.indexOf('async function present(')), ctx);
-  await vm.runInContext(source.slice(source.lastIndexOf('(async () => {\n  if (publicMode)'),
+  await vm.runInContext(source.slice(source.lastIndexOf('(async () => {\n  if (soloMode'),
     source.lastIndexOf('setInterval(async () =>')), ctx);
   assert.equal(redirected, undefined);
   assert.equal(saved.has('mahjong16-public-token'),false);
@@ -111,7 +124,7 @@ test('an expired seat on an open room page reloads into the same invitation', as
   vm.runInContext(source.slice(source.indexOf('async function request('),
     source.indexOf('async function present(')), ctx);
   await assert.rejects(ctx.request('/api/room/state'), /座位已失效/);
-  await vm.runInContext(source.slice(source.lastIndexOf('(async () => {\n  if (publicMode)'),
+  await vm.runInContext(source.slice(source.lastIndexOf('(async () => {\n  if (soloMode'),
     source.lastIndexOf('setInterval(async () =>')), ctx);
   assert.equal(invite[0],'ABCD1234');
   assert.match(invite[1],/失效/);

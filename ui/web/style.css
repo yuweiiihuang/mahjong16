@@ -9,8 +9,8 @@ html{touch-action:manipulation}
 .table,.tile{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .table-status{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);z-index:4;width:max-content;max-width:85%;padding:14px 20px;border:1px solid color-mix(in srgb,var(--felt-line) 50.2%,transparent);border-radius:10px;background:color-mix(in srgb,var(--felt-deep) 90.2%,transparent);color:var(--felt-text-strong);text-align:center;font-size:14px;line-height:1.8;white-space:pre-line;pointer-events:none}
 .table-status[hidden],.tile .tile-face[hidden]{display:none}
-.home-panel[hidden],.home-panel button[hidden],#settings[hidden]{display:none}
-.table:has(.home-panel:not([hidden])) :is(.table-progress,#multiplayer,#hand-history){display:none}
+.home-panel[hidden],.home-panel button[hidden],#settings[hidden],#rules[hidden]{display:none}
+.table:has(.home-panel:not([hidden])) :is(.table-progress,#multiplayer,#hand-history,#rules,#report){display:none}
 .home-panel{
   position:absolute;z-index:4;top:57%;left:50%;transform:translateX(-50%);
   width:min(280px,calc(100% - 104px));
@@ -623,9 +623,10 @@ main{height:100%;padding:0}
  #table-menu svg{width:20px;height:20px}
  .table:not(:has(.home-panel:not([hidden]))) .header-right:not(.menu-open)>:not(#table-menu){display:none}
  .table-toolbar .header-right.menu-open{position:relative;flex-direction:row;align-items:flex-start}
- .menu-open::before{content:'';position:absolute;top:44px;right:0;width:calc(5*60px + 12px);height:72px;border-radius:14px;background:var(--paper);box-shadow:0 8px 24px color-mix(in srgb,var(--ink) 35%,transparent)}
+ .menu-open{--menu-items:6}[data-public] .menu-open{--menu-items:5}[data-solo] .menu-open{--menu-items:5}
+ .menu-open::before{content:'';position:absolute;top:44px;right:0;width:calc(var(--menu-items)*60px + 12px);height:72px;border-radius:14px;background:var(--paper);box-shadow:0 8px 24px color-mix(in srgb,var(--ink) 35%,transparent)}
  .menu-open[data-progress]:not([data-progress=""])::before{content:attr(data-progress);box-sizing:border-box;height:96px;padding-top:74px;text-align:center;font-size:var(--fs-xs);line-height:1;color:var(--text-secondary)}
- .menu-open:has(#fullscreen:not([hidden]))::before{width:calc(6*60px + 12px)}
+ .menu-open:has(#fullscreen:not([hidden]))::before{width:calc((var(--menu-items) + 1)*60px + 12px)}
  .menu-open>:not(#table-menu):not([hidden]){display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:6px;position:relative;top:50px;right:6px;width:60px!important;height:60px!important;padding:0!important;border:0!important;border-radius:10px!important;background:none!important;color:var(--ink)!important;font-size:var(--fs-sm)}
  .menu-open>:not(#table-menu):active{background:var(--hover)!important}
  .menu-open>:not(#table-menu)::after{content:attr(data-label);white-space:nowrap;line-height:1}
@@ -712,4 +713,57 @@ main{height:100%;padding:0}
  #join-room .setting-row{flex:1;border:0}
  #join-room button{width:auto;margin:0}
  .join-buttons{position:sticky;bottom:-14px;margin:0;padding:8px 0;background:var(--paper)}
+}
+
+.report-dialog{width:min(480px,92vw)}
+.report-dialog textarea{display:block;margin-bottom:10px;width:100%;height:76px;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:var(--paper-soft);font:inherit;font-size:16px;color:inherit;resize:none}
+.report-dialog textarea:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.report-dialog p{margin:0;font-size:var(--fs-sm);line-height:1.6;color:var(--text-secondary)}
+.report-dialog .modal-primary{margin-top:14px}
+.note{display:flex;align-items:center;gap:5px}
+.note svg{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.record-dialog{width:min(400px,92vw)}
+.record-dialog #modal-title{margin-bottom:20px}
+.own-record{display:grid;grid-template-columns:repeat(3,1fr);row-gap:22px;margin:0}
+.own-record div:first-child{grid-column:1/-1}
+.own-record dt{font-size:var(--fs-sm);color:var(--text-secondary)}
+.own-record dd{margin:2px 0 0;font-size:1.125rem;line-height:1.4;font-weight:500;font-variant-numeric:tabular-nums}
+.own-record div:first-child dd{font-size:2.5rem;line-height:1.15;font-weight:700}
+.record-foot{display:flex;align-items:center;gap:4px;min-height:44px;margin:14px 0 -10px}
+.record-foot p{margin:0 auto 0 0;font-size:var(--fs-sm);color:var(--text-tertiary)}
+.record-foot button{min-height:44px;padding:0 10px;font-size:var(--fs-sm);color:var(--text-secondary)}
+.record-foot button:last-child{margin-right:-10px}
+.record-foot #confirm-clear{color:var(--danger);font-weight:600}
+/* Only the single-player page has the rules; see solo/www/rules.mjs. */
+.rules-dialog{width:min(760px,92vw);max-height:92dvh;padding-block:20px 0;overflow:hidden}
+.rules-dialog #modal-content{display:flex;flex-direction:column;max-height:calc(92dvh - 22px)}
+.rules-dialog #modal-title{margin-bottom:6px}
+.rules-body{display:grid;grid-template-columns:1fr 1fr;gap:4px 32px;min-height:0;padding-bottom:20px;overflow-y:auto;font-size:var(--fs-md);line-height:1.5}
+.rules-body h3{margin:10px 0 2px;font-size:var(--fs-base);font-weight:600;color:var(--ink)}
+.rules-body table{width:100%;border-collapse:collapse}
+.rules-body tr{border-bottom:1px solid var(--line-soft)}
+.rules-body :is(th,td){padding:7px 0;text-align:start;vertical-align:top}
+.rules-body th{width:4.5em;font-weight:500;color:var(--text-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
+.rules-tai{grid-column:1/-1}
+.rules-tai span{display:inline-block;margin-inline-end:1.2em}
+@media(max-width:600px){.rules-body{grid-template-columns:1fr}}
+[data-solo] .ai-seats-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* The single-player home is dressed with tiles and dice; see dressHome in table3d.js. */
+[data-solo] .home-panel{top:52%;bottom:auto;transform:translate(-50%,-50%)}
+[data-solo] .table:has(.home-panel:not([hidden])) .brand-word{display:inline}
+[data-solo] #home-install{left:0;width:auto;transform:none;white-space:normal;text-align:start}
+[data-solo] .home-actions .home-main{order:-1}
+[data-solo] .table:has(.home-panel:not([hidden])) :is(.seat,.hand,.my-area,.compass,#ting-panel,#meld-cue){display:none}
+/* Offered on an upright iPhone, in place of the home buttons. */
+.install{display:none}
+@media(max-width:950px) and (orientation:portrait){
+ .table:has(.home-panel:not([hidden]))>.install:not([hidden]){position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(300px,82vw);display:flex;flex-direction:column;align-items:center;visibility:visible;z-index:4}
+ .table:has(.install:not([hidden]))>.home-panel{visibility:hidden}
+ .install img{width:84px;height:84px;border-radius:19px}
+ .install p{margin:0 0 20px;font-size:var(--fs-base);color:var(--felt-text)}
+ .install ol+p{margin:-14px 0 24px;font-size:var(--fs-sm)}
+ .install h2{margin:20px 0 6px;font:600 1.25rem var(--font-ui);color:var(--felt-text-strong);text-align:center}
+ .install ol{margin:0 0 30px;padding:0 0 0 1.3em;font-size:var(--fs-base);line-height:2.1;color:var(--felt-text)}
+ .install svg{width:20px;height:20px;margin-left:5px;vertical-align:-4px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+ .install button{width:100%;min-height:52px;border:1px solid var(--felt-line);border-radius:10px;color:var(--felt-text-strong);font-size:var(--fs-base)}
 }
