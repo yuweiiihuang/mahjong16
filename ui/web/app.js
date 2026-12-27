@@ -311,6 +311,14 @@ function syncProjection(view) {
   }
   positionMeldCue();
 }
+// Where the left name lies on phones, in pixels from the table's left edge.
+function leftName(view) {
+  const {frame} = view.phone, order = displayedState().seating_order, gap = 6 * frame.scale;
+  const brand = document.querySelector('.table-toolbar .brand').getBoundingClientRect().right
+    - document.querySelector('.table').getBoundingClientRect().left;
+  const start = Math.max(frame.left, brand) + gap;
+  return {start, end: start + $(`seat-${order[(order.indexOf(0) + 3) % 4]}`).offsetWidth * frame.scale};
+}
 // Phones line the names up along the top edge and keep every control just above the hand.
 function placePhoneOverlays(view, state) {
   const {frame, layout} = view.phone, gap = 6 * frame.scale, top = view.safeFrame.top;
@@ -321,13 +329,16 @@ function placePhoneOverlays(view, state) {
     seats[(order.indexOf(pid) - order.indexOf(0) + 4) % 4] = $(`seat-${pid}`);
   }
   const width = el => el.offsetWidth * frame.scale;
-  const brand = document.querySelector('.table-toolbar .brand').getBoundingClientRect();
-  // The side names take the ends of the top edge; the opposite name sits left of its tiles.
-  const left = Math.max(frame.left, brand.right - table.left) + gap;
+  // The side names take the ends of the top edge. The opposite name sits just left of its tiles, so
+  // the left flowers have the space between the names.
+  const left = leftName(view), {far, river} = layout;
   const menu = $('table-menu').getBoundingClientRect().left - table.left;
   const right = menu - gap;
-  const opposite = left + width(seats[3]) + gap;
-  for (const [seat, start] of [[3,left], [2,opposite], [1,right - width(seats[1])]]) {
+  let tiles = view.project([far.x - far.length / 2, .8, far.z]).x;
+  const secondRow = view.project([-river.own / 2 * river.pitch, .4, -river.near - river.row - .7]);
+  if (secondRow.y < top + 36 * frame.scale) tiles = Math.min(tiles, secondRow.x);
+  const opposite = Math.max(left.end + gap, tiles - gap - width(seats[2]));
+  for (const [seat, start] of [[3,left.start], [2,opposite], [1,right - width(seats[1])]]) {
     seats[seat].style.left = `${start}px`; seats[seat].style.top = `${top}px`;
   }
   const actionBar = document.querySelector('.action-bar'), panel = $('ting-panel');
@@ -1893,6 +1904,7 @@ const tableReady = (async () => {
     const { MahjongTableView } = await import('./table3d.js?v=wide-45');
     tableView = new MahjongTableView(document.querySelector('.table'), undefined, tileFont);
     tableView.onProject = syncProjection;
+    tableView.leftNameEnd = () => leftName(tableView).end;
     tableView.renderer.shadowMap.enabled = !compact;
     await tableView.ready;
     return true;

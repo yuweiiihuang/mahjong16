@@ -125,15 +125,18 @@ test('phone flowers and the centre stay clear of every other tile', t => {
   const centre=new THREE.Box3(new THREE.Vector3(-2.2,0,-1.7),new THREE.Vector3(3.7,.3,1.7));
   centre.min.multiplyScalar(PHONE.center); centre.max.multiplyScalar(PHONE.center);
   for (const size of PHONES) for (const rivers of [8,11,16,18,20,24]) for (const melds of [0,2,4,5]) {
-    for (const flowers of [1,4,8]) {
+    for (const flowers of [1,3,4,5,8]) {
       resize(...size); view.tiles.clear();
       const state={rivers:Array.from({length:4},()=>Array.from({length:rivers},(_,i)=>i)),
         players:Array.from({length:4},()=>({count:16-3*melds,has_drawn:false,
           melds:Array.from({length:melds},()=>({type:'PONG',tiles:[1,1,1]})),
           flowers:Array.from({length:flowers},(_,i)=>34+i)}))};
+      const {frame}=view.phone;
+      // The left name, short and long: its owner's flowers pass beside it or end below it.
+      const nameEnd=frame.left+(melds%4?125:150)*frame.scale;
+      view.leftNameEnd=()=>nameEnd;
       for (let pid=0;pid<4;pid++) { placePhoneSeat(view,pid,state); placePhoneRiver(view,pid,state.rivers[pid],null); }
       view.tiles.updateMatrixWorld(true);
-      const {frame}=view.phone;
       const plate={left:frame.left,right:frame.left+PHONE.name.width*frame.scale,
         top:frame.handTop-6-PHONE.name.height*frame.scale,bottom:frame.handTop-6};
       const boxes=[];
@@ -145,6 +148,8 @@ test('phone flowers and the centre stay clear of every other tile', t => {
         assert.ok(Math.max(...xs)<=plate.left+1||Math.min(...xs)>=plate.right-1
           ||Math.max(...ys)<=plate.top+1||Math.min(...ys)>=plate.bottom-1,
         `tile ${node.userData.id} under the own name: ${size}, ${rivers} discards, ${melds} melds, ${flowers} flowers`);
+        if (node.userData.id>=34&&max.x<-7) assert.ok(Math.min(...xs)>=nameEnd-1||Math.min(...ys)>=6+34*frame.scale,
+          `flower ${node.userData.id} under the left name: ${size}, ${melds} melds, ${flowers} flowers`);
       });
       view.tiles.traverse(node=>{ if (node.userData.id!==undefined) boxes.push({id:node.userData.id,
         box:new THREE.Box3().setFromObject(node).expandByScalar(-.005)}); });

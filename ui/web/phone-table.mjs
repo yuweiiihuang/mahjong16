@@ -16,6 +16,7 @@ export const PHONE = {
   name: { width: 104, height: 38 }, // most the own name plate takes, in pixels before scaling
 };
 const ANGLES = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+const LEFT_FLOWERS_FAR = -5.86; // four full-size flowers beyond the left river
 const TILT = .36, SLOTS = 17, TILE_ASPECT = 1.4, OWN_MELD = .92;
 
 /** Screen boxes, in CSS pixels, for the hand and the controls around it. */
@@ -67,15 +68,22 @@ export function fitPhoneCamera(camera, width, height, safe, frame, replaying = f
   return rowFar;
 }
 
-/** Around the own name in the lower left: `rowNear`, where the left seat's row ends above it, and
- * `flowers`, where the own flowers may start beside it. */
+/** Room beside the names on the left. By the own name in the lower corner: `rowNear`, where the left
+ * seat's row ends above it, and `flowers`, where the own flowers may start. By the left seat's name:
+ * `leftFar`, how far back that seat's flowers may reach given the right end of the name in pixels. */
 export function phoneCorner(camera, width, height, frame) {
-  const point = (x, z) => project(camera, width, height, [x, 0, z]), { x, near } = PHONE.side;
+  const point = (x, z, y = 0) => project(camera, width, height, [x, y, z]), { x, near } = PHONE.side;
   const top = frame.handTop - 6 - PHONE.name.height * frame.scale;
   let rowNear = near;
   while (point(-x, rowNear).y > top - 2) rowNear -= .05;
   const z = PHONE.river.near + PHONE.river.row + TILE_ASPECT / 2, unit = point(1, z).x - width / 2;
-  return { rowNear, flowers: (frame.left + PHONE.name.width * frame.scale + 4 - width / 2) / unit };
+  let below = LEFT_FLOWERS_FAR;
+  const outer = -PHONE.river.side - 2 * PHONE.river.row - TILE_ASPECT / 2;
+  while (point(outer, below, .3).y < 7 + 38 * frame.scale) below += .03;
+  // Everything further back lies to the right of this point.
+  const beside = point(outer, below).x - 3;
+  return { rowNear, flowers: (frame.left + PHONE.name.width * frame.scale + 4 - width / 2) / unit,
+    leftFar: nameEnd => nameEnd <= beside ? LEFT_FLOWERS_FAR : below };
 }
 
 function seatGroup(view, pid, x, z) {
@@ -112,13 +120,14 @@ function addFlowers(view, pid, flowers) {
   };
   const { pitch: column, row } = PHONE.river, group = riverGroup(view, pid);
   const edge = -((side ? PHONE.side.columns : PHONE.river.own) - 1) / 2 * column - .5;
-  // Side seats have room for two in a row, the player for four; more rows go inwards. The opposite
-  // seat has one row, which shrinks to end before the melds on the right.
-  const inRow = [4, 2, flowers.length, 2][seat];
+  // Four in a row, then more rows inwards. The opposite seat has no room for a second row, so its
+  // single row shrinks to end before the melds on the right.
+  const inRow = seat === 2 ? Math.max(4, flowers.length) : 4;
   const room = seat === 0 ? edge - .03 - view.phone.corner.flowers : seat === 2 ? 4.7
-    // The left ones also end below the names along the top edge.
-    : seat === 3 ? edge - .03 + PHONE.side.shift[3] - view.phone.rowFar + .38 : Infinity;
-  const fit = Math.min(1, room / (inRow * pitch)), size = scale * fit;
+    // The left ones pass beside the name of their owner, or end below it.
+    : seat === 3 ? edge - .03 + PHONE.side.shift[3]
+      - view.phone.corner.leftFar(view.leftNameEnd?.() ?? Infinity) : Infinity;
+  const fit = Math.min(1, room / (Math.min(inRow, flowers.length) * pitch)), size = scale * fit;
   const outer = (side ? 2 : 1) * row + TILE_ASPECT / 2 - size * TILE_ASPECT / 2;
   flowers.forEach((id, i) => add(id, group, edge - (i % inRow + .5) * pitch * fit - .03,
     outer - Math.floor(i / inRow) * TILE_ASPECT * size * 1.05, size));
