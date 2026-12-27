@@ -41,3 +41,31 @@ jobs:
           node-version: 22
       - name: Web tests
         run: node --test tests/web/*.mjs
+
+  solo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Rust format and lint
+        working-directory: solo
+        run: |
+          rustup toolchain install 1.96 --profile minimal --component clippy,rustfmt \
+            --target wasm32-unknown-unknown
+          rustup default 1.96
+          cargo fmt --check
+          cargo clippy --locked -- -D warnings
+      - name: Build the static site
+        run: solo/build.sh --report
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Table, reload and report tests
+        run: node --test solo/tools/local.test.mjs
+      - name: Compare with the Python table
+        run: |
+          cargo build --locked --release --manifest-path solo/Cargo.toml
+          uv run --locked python solo/tools/table_parity.py 1 1 20

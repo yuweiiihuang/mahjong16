@@ -3,11 +3,11 @@
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
-use crate::bad;
 use crate::hand::{
     is_flower, open_waits, Action, Claim, Declared, Discard, FlowerWin, Hand, Meld, Phase, Player,
     Rules, Won, SEATS,
 };
+use crate::python::bad;
 use crate::score::Kind;
 
 fn rules(from: &Bound<PyAny>) -> PyResult<Rules> {

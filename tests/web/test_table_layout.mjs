@@ -1164,3 +1164,30 @@ test('display restoration resizes and rebuilds the latest queued state', () => {
   assert.equal(calls[3][0],latest);
   assert.equal(calls[3][1].tile,5);
 });
+
+test('home tiles and dice stay beside the buttons and leave when a table opens', () => {
+  for (const [width, height, safeFrame] of [[1280,720], [844,390,{left:47,right:797}], [667,375,{left:8,right:659}],
+    [568,320,{left:8,right:560}]]) {
+    const view = Object.create(MahjongTableView.prototype), material = new THREE.MeshBasicMaterial();
+    const camera = new THREE.PerspectiveCamera(30,width/height,.1,180);
+    camera.position.set(0,24,42); camera.lookAt(0,0,.2); camera.updateMatrixWorld();
+    const box = new THREE.BoxGeometry(1,1.4,.42);
+    Object.assign(view, {width, height, safeFrame, camera, scene:new THREE.Scene(), render() {},
+      phone:safeFrame, compass:{visible:true}, bodyGeometry:box, backGeometry:box, ivory:material, jade:material,
+      faceMaterials:new Map()});
+    view.dressHome();
+    assert.equal(view.compass.visible,false);
+    const sides = view.home.map(group => {
+      const {min, max} = new THREE.Box3().setFromObject(group);
+      const xs = [min.x,max.x].flatMap(x => [min.z,max.z].map(z => view.project([x,0,z]).x));
+      return [Math.min(...xs),Math.max(...xs)];
+    });
+    const label = `${width}: ${sides.map(side => side.map(Math.round))}`;
+    assert.ok(sides[0][0] >= (safeFrame?.left ?? 0) && sides[0][1] <= width/2-130,label);
+    assert.ok(sides[1][0] >= width/2+130 && sides[1][1] <= (safeFrame?.right ?? width),label);
+    const groups = view.home;
+    view.clearHome();
+    assert.ok(groups.every(group => !group.parent));
+    assert.equal(view.compass.visible,!safeFrame);
+  }
+});

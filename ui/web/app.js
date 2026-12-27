@@ -10,7 +10,21 @@ import { meldCuePosition } from './meld-cue.mjs?v=below-1';
 import { WIND_LABELS, doorWinds, roundName, tableLabel } from './door-wind.mjs?v=compass-4';
 
 const publicMode = document.documentElement.hasAttribute('data-public');
-const storage = publicMode ? sessionStorage : localStorage;
+// One player and no server: this browser plays the whole table; see solo/www/local.mjs.
+const soloMode = document.documentElement.hasAttribute('data-solo');
+const reportsHere = document.documentElement.hasAttribute('data-report');
+// Storage can be blocked or full; settings then last until the page closes.
+const kept = new Map();
+const storage = {
+  getItem(key) {
+    if (kept.has(key)) return kept.get(key);
+    try { return (publicMode ? sessionStorage : localStorage).getItem(key); } catch { return null; }
+  },
+  setItem(key, value) {
+    try { (publicMode ? sessionStorage : localStorage).setItem(key, value); kept.delete(key); }
+    catch { kept.set(key, String(value)); }
+  },
+};
 
 // shortcut: carries settings saved before the rename; drop once returning players have loaded it.
 if (!publicMode) try {
@@ -22,6 +36,10 @@ if (!publicMode) try {
 } catch {}  // A full or blocked store must not stop the table from loading.
 
 const $ = id => document.getElementById(id);
+let lastError = '';
+const noteError = message => { lastError = String(message || '').replace(/https?:\S+/g, ''); };
+window.addEventListener('error', event => noteError(event.message));
+window.addEventListener('unhandledrejection', event => noteError(event.reason?.message));
 // Programmatic focus can inherit a keyboard ring after mouse/touch input.
 document.addEventListener('keydown', event => {
   if (!event.metaKey && !event.ctrlKey && !event.altKey) {
@@ -43,6 +61,9 @@ let replay = null;
 function displayedState() { return replay ? replay.frames[replay.index].state : state; }
 let state, selected = null, busy = false, playbackFrame = null, tingMode = false;
 let tingPassed = false;
+// The single-player page can show home while the table stays loaded behind it. Moves being played
+// back carry no table id, so remember it here.
+let away = false, openTableId = null;
 let autoTingDiscard = storage.getItem('mahjong16-auto-ting-discard') !== 'false';
 // Show the waits panel and the 過水 mark. The question before letting a win go always appears.
 let hints = storage.getItem('mahjong16-hints') !== 'false';
@@ -229,6 +250,7 @@ function melds(pid, target, small = true) {
   }
 }
 function renderHand() {
+  if (away) return;
   const state = displayedState();
   if (tableView && state) tableView.update(state, chiSelection?.mode === 'tiles'
     ? {chiCards:chiSelection.picked} : tingMode
@@ -268,7 +290,7 @@ $('fullscreen').onclick = async () => {
 };
 function syncProjection(view) {
   const state = displayedState();
-  if (!state) return;
+  if (!state || away) return;
   $('hand').setAttribute('aria-label', `手牌：${state ? sortHand(state.hand, sortOrder).map(tileName).join('、') : ''}`);
   const hand = $('hand');
   const existing = new Map([...hand.children].map(button => [button.dataset.slot, button]));
@@ -391,6 +413,7 @@ function positionMeldCue() {
   cue.style.top = `${position.top}px`;
 }
 function showMeldCue(event) {
+  if (away) return;
   const state = displayedState();
   if (state.done && state.winner != null) event = {pid:state.winner,type:'HU'};
   if (event.pid === 0 || !['CHI','PONG','GANG','ANGANG','KAKAN','HU'].includes(event.type)) return;
@@ -640,6 +663,7 @@ function renderTing() {
   }
 }
 function render(){
+  if (away) return;
   const state = displayedState();
   $('home-panel').hidden = true;
   $('settings').hidden = false;
@@ -689,7 +713,7 @@ function render(){
 
 }
 function beep(){
-  if(!sound)return;
+  if(!sound||away)return;
   try{audio??=new AudioContext();audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(660,audio.currentTime);g.gain.setValueAtTime(.05,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.12);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.12);}catch{}
 }
 let toastTimer;
@@ -725,8 +749,10 @@ async function request(path,body){
   if (state?.room && (writesPlayerSettings || path === '/api/ai' ||
       ['/api/room/start','/api/room/next','/api/room/action','/api/room/leave'].includes(path))) {
     headers['X-Mahjong16-Room'] = state.room.code;
+  } else if (path === '/api/report' && soloMode && openTableId) {
+    headers['X-Mahjong16-Session'] = openTableId;
   } else if (!state?.room && state?.session_id && (writesPlayerSettings ||
-      ['/api/action','/api/next','/api/new','/api/start','/api/ai'].includes(path))) {
+      ['/api/action','/api/next','/api/new','/api/start','/api/ai','/api/report'].includes(path))) {
     headers['X-Mahjong16-Session'] = state.session_id;
     if (path === '/api/action' && state.decision_token) {
       headers['X-Mahjong16-Decision'] = state.decision_token;
@@ -739,7 +765,8 @@ async function request(path,body){
     options.credentials = 'omit';
     if (token) options.headers = {...options.headers, 'X-Mahjong16-Token':token};
   }
-  const response = await fetch(path, options);
+  const send = soloMode ? (await import('./local.mjs')).send : fetch;
+  const response = await send(path, options);
   const data = await response.json();
   if (publicMode && token === sessionStorage.getItem(key)) {
     if (data.code === 'public_token_expired') {
@@ -758,6 +785,7 @@ async function request(path,body){
   }
   if (!response.ok) {
     const error = new Error(data.error || '連線失敗');
+    if (path !== '/api/report') noteError(error.message);
     error.status = response.status;
     throw error;
   }
@@ -802,6 +830,7 @@ async function present(result, previewedAction = null) {
     else if (playback.length || aiWaitSince === null) aiWaitSince = performance.now();
     render();
   }
+  if (away) showHome('', homeEntry());  // A deal or the end of a hand changes what home offers.
   if (state.done) showResult();
 }
 async function perform(action){
@@ -871,6 +900,7 @@ async function newGame(next = false){
     if (state) render();
   }
 }
+const note = text => `<p class="note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/></svg>${text}</p>`;
 function modal(title, content, className = '', show = true){
   settingsSelectCleanup?.();
   settingsSelectCleanup = null;
@@ -886,7 +916,7 @@ function modal(title, content, className = '', show = true){
   if (className === 'result-dialog') $('modal-title').focus({preventScroll:true});
 }
 function showResult(snapshot = state, playerNames = names, onBack = null){
-  if (replay && !onBack) return;
+  if (away || (replay && !onBack) || reporting()) return;
   const winner = snapshot.winner, result = snapshot.settlement;
   const flower = {qi_qiang_yi:'七搶一', ba_xian:'八仙過海'}[result.flower_win_type];
   const title = winner === null ? '流局' : flower || (snapshot.win_source === 'TSUMO' ? '自摸' : '胡牌');
@@ -1096,7 +1126,7 @@ $('settings').onclick=()=>{
       <h3 id="ai-settings-heading">AI強度<small id="ai-next-note" hidden>下一局開始套用</small></h3>
       ${state.ai_editable ? '' : '<p>僅房主可調整</p>'}
       <div class="ai-seats-grid">
-      ${seatChoices(state).map(({level,pid,id,wind}) => `<label class="setting-row ai-setting-row"><span class="ai-seat-label"><span class="ai-setting-icon" aria-hidden="true">${botGlyph(level)}</span><span>${escapeHtml(names[pid] || `席位 ${'ABCD'[id]}`)}<small>席位 ${'ABCD'[id]}${wind ? ` · ${winds[['E','S','W','N'].indexOf(wind)]}家` : ''}${(state.room ? state.room.members[pid].human : pid === 0) ? ' · 真人' : ''}</small></span></span><select data-ai-seat="${pid}" aria-label="${escapeHtml(names[pid] || `席位 ${'ABCD'[id]}`)} AI 強度" ${state.ai_editable ? '' : 'disabled'}><option value="standard" ${level === 'standard' ? 'selected' : ''}>標準</option><option value="advanced" ${level === 'advanced' ? 'selected' : ''}>進階</option></select></label>`).join('')}
+      ${seatChoices(state).filter(({pid}) => !soloMode || pid !== 0).map(({level,pid,id,wind}) => `<label class="setting-row ai-setting-row"><span class="ai-seat-label"><span class="ai-setting-icon" aria-hidden="true">${botGlyph(level)}</span><span>${escapeHtml(names[pid] || `席位 ${'ABCD'[id]}`)}<small>席位 ${'ABCD'[id]}${wind ? ` · ${winds[['E','S','W','N'].indexOf(wind)]}家` : ''}${(state.room ? state.room.members[pid].human : pid === 0) ? ' · 真人' : ''}</small></span></span><select data-ai-seat="${pid}" aria-label="${escapeHtml(names[pid] || `席位 ${'ABCD'[id]}`)} AI 強度" ${state.ai_editable ? '' : 'disabled'}><option value="standard" ${level === 'standard' ? 'selected' : ''}>標準</option><option value="advanced" ${level === 'advanced' ? 'selected' : ''}>進階</option></select></label>`).join('')}
       </div>
     </section>
     <section class="settings-section" aria-labelledby="play-settings-heading">
@@ -1182,8 +1212,11 @@ $('settings').onclick=()=>{
     });
   };
   previewFont();
-  const readAiLevels = () => [...document.querySelectorAll('[data-ai-seat]')]
-    .sort((a,b)=>Number(a.dataset.aiSeat)-Number(b.dataset.aiSeat)).map(select=>select.value);
+  const readAiLevels = () => {
+    const levels = [...(state.ai_levels || [])];  // A seat without a choice keeps its level.
+    for (const select of document.querySelectorAll('[data-ai-seat]')) levels[select.dataset.aiSeat] = select.value;
+    return levels;
+  };
   const updateAiNote = () => {
     $('ai-next-note').hidden = JSON.stringify(readAiLevels()) === JSON.stringify(state.ai_hand_levels || state.ai_levels);
   };
@@ -1306,9 +1339,38 @@ $('new-game').onclick = () => requestModalClose(() => {
     confirmNewPractice();
   }
 });
+// Play can move on while a report is being written; nothing may replace the open form.
+function reporting() { return $('modal').open && $('modal').className === 'report-dialog'; }
+let reportDraft = '';
+$('report').onclick = () => {
+  if (!reportsHere) {
+    window.open('https://github.com/yuweiiihuang/mahjong16/issues', '_blank', 'noopener');
+    return;
+  }
+  modal('回報問題', `<form id="report-form"><textarea id="report-text" maxlength="500" placeholder="請描述遇到的問題" aria-label="問題描述"></textarea>${note('將附上牌局與瀏覽器資訊，請勿填寫個人資料')}<button class="modal-primary" type="submit" disabled>送出</button></form>`, 'report-dialog');
+  const text = $('report-text'), send = document.querySelector('#report-form button');
+  // None when the table failed to load. The next hand may be dealt before this is sent.
+  const round = state?.round;
+  text.value = reportDraft;
+  let sending = false;
+  send.disabled = !text.value.trim();
+  text.oninput = () => { reportDraft = text.value; send.disabled = sending || !text.value.trim(); };
+  $('report-form').onsubmit = async event => {
+    event.preventDefault();
+    if (send.disabled) return;
+    send.disabled = sending = true;
+    try {
+      await request('/api/report', {text:text.value, round, screen:`${innerWidth}×${innerHeight}`,
+        error:lastError.slice(0, 300)});
+      reportDraft = '';
+      if (text.isConnected) $('modal').close();
+      toast('已送出');
+    } catch (error) { toast(error.message); sending = false; send.disabled = !text.value.trim(); }
+  };
+};
 function confirmNewPractice() {
   if (busy) return;
-  const saved = publicMode ? '' : '原對局仍保留在對局紀錄。';
+  const saved = publicMode || soloMode ? '' : '原對局仍保留在對局紀錄。';
   modal('建立新對局？', `<p>${saved}新對局每位玩家從 1,000 點、東風圈開始。</p><button class="modal-primary" id="confirm-new">建立新對局</button>`);
   $('confirm-new').onclick = () => newGame();
 }
@@ -1782,7 +1844,7 @@ async function pollRoom(generation) {
         if (!roomMode || generation !== pollGeneration) return;
         if (replay) continue;
         if (state.done && (!old.done || old.room.host !== state.room.host)) showResult();
-        else if (old.done && !state.done) $('modal').close();
+        else if (old.done && !state.done && !reporting()) $('modal').close();
       }
     } catch (error) {
       if (!roomMode || generation !== pollGeneration) return;
@@ -1903,6 +1965,9 @@ $('multiplayer').onclick = () => {
   }
 };
 function setTableUrl({table, room} = {}) {
+  // The single-player page keeps the table in the history entry: its address stays the plain home
+  // page, which is also what Add to Home Screen saves.
+  if (soloMode) { openTableId = table; history.replaceState(table ? {...history.state, table} : null, '', '/'); return; }
   const url = new URL(location.href);
   url.searchParams.delete('table');
   url.searchParams.delete('room');
@@ -1936,15 +2001,16 @@ async function syncAutoTingPreference() {
   }
 }
 
-async function openPractice() {
+async function openPractice({abandon = null} = {}) {
   if (busy) return;
   busy = true;
   const button = $('home-start');
   button.disabled = true;
+  if (away) state = null;
   try {
     await requireTableView();
-    state = await request('/api/practice', {});
-    setTableUrl({table:state.session_id});
+    state = await request('/api/practice', abandon ? {abandon} : {});
+    if (soloMode) enterTable(state.session_id); else setTableUrl({table:state.session_id});
     if (playerName && state.player_name === '玩家') {
       state = await request('/api/player/name', {name:playerName});
     }
@@ -1958,6 +2024,63 @@ async function openPractice() {
   }
 }
 
+// Single-player: home and the table are two history entries of one loaded page. Home is always the
+// first, so going back from a table shows home, and going back from home leaves the page.
+function enterTable(id) {
+  away = false; openTableId = id;
+  $('modal').close();
+  if (history.state?.table !== id) history.pushState({table:id, home:true}, '', '/');
+}
+async function openTable(id) {
+  if (state && openTableId === id) {
+    enterTable(id); render();
+    if (state.done && !busy) showResult();
+    return;
+  }
+  if (busy) return;
+  busy = true;
+  state = null;
+  try {
+    await requireTableView();
+    state = await request(`/api/state?table=${encodeURIComponent(id)}`);
+    enterTable(id);
+  } catch (error) { await showHome(error.message); }
+  finally { busy = false; if (state) render(); }
+  if (state?.done) showResult();
+}
+/** What home offers for the table this page still holds, in the form of /api/home. */
+function homeEntry() {
+  const playing = state.round > 0;
+  return {practice:playing ? {id:openTableId, hand_id:null, round:state.round} : null,
+    can_start_practice:!playing || state.done};
+}
+function leaveTable() {
+  if (away || !state) return;
+  away = true;
+  selected = null; chiSelection = null; winPass = null; tingMode = false;
+  closeTableMenu();
+  clearTimeout(meldCueTimer); $('meld-cue').hidden = true;
+  $('toast').classList.remove('visible');
+  $('modal').close();
+  $('hand').closest('.table').classList.remove('pregame');
+  tableView.leave();
+  showHome('', homeEntry());
+  if (history.state?.home) history.back();
+  else if (history.state) history.replaceState(null, '', '/');
+}
+function confirmAbandon({id, round}) {
+  modal('建立新對局？', `<p>第 ${round} 局尚未打完，放棄後無法恢復，也不計入遊玩紀錄。</p><button class="modal-primary" id="confirm-abandon">放棄並開新局</button>`);
+  $('confirm-abandon').onclick = () => { $('modal').close(); openPractice({abandon:{id, round}}); };
+}
+if (soloMode) {
+  for (const link of document.querySelectorAll('a[href="/"]')) {
+    link.onclick = event => { event.preventDefault(); leaveTable(); };
+  }
+  window.onpopstate = event => {
+    if (event.state?.table) openTable(event.state.table); else leaveTable();
+  };
+}
+
 async function openCurrentRoom(code) {
   await requireTableView();
   state = await request(`/api/room/state?room=${encodeURIComponent(code)}`);
@@ -1969,14 +2092,25 @@ async function openCurrentRoom(code) {
 }
 
 const isIPhone = /iPhone|iPod/.test(navigator.userAgent);
-$('home-install').hidden = !isIPhone || installed
+$('home-install').hidden = soloMode || !isIPhone || installed
   || storage.getItem('mahjong16-install-tip') === 'hidden';
 $('home-install-close').onclick = () => {
   storage.setItem('mahjong16-install-tip', 'hidden'); $('home-install').hidden = true;
 };
 
+// The home screen app keeps its own storage, so home offers it on an upright phone, before play.
+// Pages opened inside other apps have no such command.
+const offersInstall = soloMode && isIPhone && !installed
+  && !/\bLine\/|FBA[NV]|Instagram/.test(navigator.userAgent);
+// Skipping it lasts a week.
+const installSkipped = () => Date.now() - Number(storage.getItem('mahjong16-install-skipped')) < 7 * 864e5;
+$('install-skip').onclick = () => {
+  storage.setItem('mahjong16-install-skipped', String(Date.now())); $('install').hidden = true;
+};
+
 async function showHome(message = '', entry = null) {
   setTableStatus('');
+  if (soloMode) tableReady.then(ready => { if (ready && !$('home-panel').hidden) tableView.dressHome(); });
   $('home-panel').hidden = false;
   $('settings').hidden = true;
   const start = $('home-start');
@@ -1991,8 +2125,15 @@ async function showHome(message = '', entry = null) {
     entry ??= await request('/api/home');
     start.hidden = !entry.can_start_practice;
     start.disabled = !entry.can_start_practice;
-    $('home-multiplayer').hidden = Boolean(entry.room_code);
+    if (!soloMode) $('home-multiplayer').hidden = Boolean(entry.room_code);
     const practice = entry.practice;
+    if (soloMode) {
+      $('install').hidden = !offersInstall || installSkipped();
+      $('install-loses').hidden = !practice;
+      start.hidden = start.disabled = false;
+      start.classList.toggle('home-main', entry.can_start_practice);
+      start.onclick = () => entry.can_start_practice ? openPractice() : confirmAbandon(practice);
+    }
     if (publicMode && practice && !entry.room_code) {
       room.hidden = false;
       room.textContent = '返回牌桌';
@@ -2001,7 +2142,8 @@ async function showHome(message = '', entry = null) {
       resume.hidden = false;
       resume.classList.toggle('home-main', !entry.can_start_practice);
       $('home-round').textContent = `第 ${practice.round} 局`;
-      resume.onclick = () => practice.hand_id ? resumeHand(practice.hand_id)
+      resume.onclick = () => soloMode ? openTable(practice.id)
+        : practice.hand_id ? resumeHand(practice.hand_id)
         : location.assign(`/?table=${encodeURIComponent(practice.id)}`);
     }
     if (entry.room_code) {
@@ -2014,7 +2156,7 @@ async function showHome(message = '', entry = null) {
         finally { busy = false; if (state) render(); }
       };
     }
-    status.textContent = message || (!publicMode && !entry.can_start_practice && !entry.room_code
+    status.textContent = message || entry.notice || (!publicMode && !soloMode && !entry.can_start_practice && !entry.room_code
       ? '請先打完目前的單人牌局。' : '');
     return entry;
   } catch (error) {
@@ -2023,7 +2165,7 @@ async function showHome(message = '', entry = null) {
   }
 }
 
-$('home-start').onclick = openPractice;
+$('home-start').onclick = () => openPractice();
 $('home-multiplayer').onclick = () => $('multiplayer').click();
 $('home-history').onclick = async ({currentTarget:opener}) => {
   await showHistory(null, opener);
@@ -2035,7 +2177,46 @@ $('home-history').onclick = async ({currentTarget:opener}) => {
   }
 };
 
+/** The rules this page plays by; the login version takes its rules from the server's settings. */
+async function showRules() {
+  try {
+    const [{rulesPage}, build] = await Promise.all([import('./rules.mjs'),
+      fetch('build.json').then(response => response.json())]);
+    if (!reporting()) modal('規則', rulesPage(build.record), 'rules-dialog');
+  } catch { toast('載入失敗，請再試一次'); }
+}
+
+/** What this device keeps about the player; only the single-player page has it. */
+async function showRecord() {
+  const show = record => {
+    const signed = points => `${points > 0 ? '+' : ''}${points.toLocaleString('en-US')}`;
+    const rate = record.hands ? `${Math.round(record.wins / record.hands * 100)}%` : '—';
+    const items = [['累計分數', signed(record.points)], ['將數', record.jangs], ['胡牌率', rate],
+      ['單局最高', signed(record.best)]];
+    modal('遊玩紀錄', `<dl class="own-record">${items.map(([name, value]) =>
+      `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl><div class="record-foot">${note('資料僅保存在本機')}<button id="clear-record"${record.hands ? '' : ' hidden'}>清除紀錄</button></div>`, 'record-dialog');
+    $('clear-record').onclick = () => {
+      document.querySelector('.record-foot').innerHTML =
+        '<p>清除所有紀錄？</p><button id="keep-record">取消</button><button id="confirm-clear">清除</button>';
+      $('keep-record').onclick = () => show(record);
+      $('confirm-clear').onclick = () => request('/api/record/clear', {}).then(show, error => toast(error.message));
+      $('keep-record').focus();
+    };
+  };
+  try { show(await request('/api/record')); }
+  catch (error) { toast(error.message); }
+}
+
 (async () => {
+  if (soloMode) {
+    $('home-multiplayer').remove();
+    $('multiplayer').remove();
+    $('rules').hidden = false;
+    $('hand-history').remove();
+    $('home-history').textContent = '遊玩紀錄';
+    $('home-history').onclick = showRecord;
+    $('rules').onclick = showRules;
+  }
   if (publicMode) {
     $('home-history').remove();
     $('hand-history').remove();
@@ -2044,11 +2225,18 @@ $('home-history').onclick = async ({currentTarget:opener}) => {
     }, 30000);
   }
   const parameters = new URL(location.href).searchParams;
-  const table = parameters.get('table');
+  let table = parameters.get('table');
   const code = parameters.get('room')?.toUpperCase();
   const notice = publicMode && sessionStorage.getItem('mahjong16-notice') || '';
   if (notice) sessionStorage.removeItem('mahjong16-notice');
   try {
+    if (soloMode) {
+      // An earlier address or an entry from another tab may name a table that is gone.
+      const entry = await request('/api/home');
+      table ??= history.state?.table;
+      if (!table || entry.table !== table) { setTableUrl(); await showHome('', entry); return; }
+      setTableUrl({table});
+    }
     if (table && !code) {
       await requireTableView();
       state = await request(`/api/state?table=${encodeURIComponent(table)}`);
@@ -2075,7 +2263,7 @@ $('home-history').onclick = async ({currentTarget:opener}) => {
 })();
 
 setInterval(async () => {
-  if (!state?.ai_pending || roomMode || busy || replay || !tableView) return;
+  if (!state?.ai_pending || away || roomMode || busy || replay || !tableView) return;
   busy = true;
   try { await present(await request('/api/state')); }
   catch (error) { toast(error.message); }

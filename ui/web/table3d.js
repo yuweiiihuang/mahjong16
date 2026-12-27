@@ -31,6 +31,10 @@ const COMPASS_PIXELS = 240;
 const WIND_COLORS = {E:'#efbd62', S:'#ed8690', W:'#76cbd8', N:'#b9a0e6'};
 const COMPASS_TINT = '59', COMPASS_PLAIN = '#e6e2d0';
 const DISCARD_FALLBACK_MS = 1000;
+// Loose tiles and dice on either side of the home buttons, in tile widths from each group's middle.
+const HOME = {panel:280, margin:14, tile:1.7, low:.61, width:4.1,
+  tiles:[[31,-1.39,.15,.16],[32,-.05,-.18,-.07],[33,1.28,.32,-.3],[null,.58,-1.95,.42]],
+  dice:[[3,-.8,.4,.35],[5,.35,-.45,-.42],[1,.56,1.02,.14]], die:.66};
 
 // The five faces seen on a standing die. Opposite faces add up to seven, and 1, 2, 3 run
 // clockwise around their corner. The front never shows the red 1 or 4 below another number.
@@ -244,6 +248,50 @@ export class MahjongTableView {
       this.dieFaceMaterials.set(source,material);
     }
     return this.dieFaceMaterials.get(source);
+  }
+
+  /** Dress the empty table for the home screen; it is cleared when a table opens. */
+  dressHome() {
+    if (this.snapshot || this.home) return;
+    const tiles = new THREE.Group(), dice = new THREE.Group();
+    for (const [id, x, z, turn] of HOME.tiles) {
+      const tile = this.makeTile(id,false), spot = new THREE.Group();
+      if (id === null) tile.rotation.x = Math.PI/2;
+      spot.add(tile); spot.position.set(x,0,z); spot.rotation.y = turn; tiles.add(spot);
+    }
+    for (const [value, x, z, turn] of HOME.dice) {
+      const die = this.makeDie(), values = dieFaces(value);
+      for (const [side, mesh] of Object.entries(die.userData.faces)) Object.assign(mesh,this.pips(values[side]));
+      die.position.set(x,0,z); die.rotation.y = turn; die.scale.setScalar(HOME.die); dice.add(die);
+    }
+    this.home = [tiles,dice]; this.scene.add(...this.home);
+    this.showCenter(false); this.draw();
+  }
+
+  /** Take the hand off the table for the home page. */
+  leave() {
+    this.snapshot = this.pendingUpdate = this.latestPointer = null;
+    this.tiles.clear(); this.handObjects = [];
+    this.phone?.handLayer.clear(); this.phone?.ownMelds.clear();
+    this.dressHome();
+  }
+
+  // Each group sits in the middle of the space beside the buttons and shrinks to fit it.
+  placeHome() {
+    const middle = this.width/2, left = this.safeFrame?.left ?? 0, right = this.safeFrame?.right ?? this.width;
+    const spots = [(left+middle-HOME.panel/2)/2, (right+middle+HOME.panel/2)/2];
+    const free = Math.min(middle-left,right-middle)-HOME.panel/2-2*HOME.margin;
+    this.home.forEach((group, i) => {
+      const [x, z] = this.tablePoint(spots[i],this.height*HOME.low);
+      const unit = this.project([x+1,0,z]).x-this.project([x,0,z]).x;
+      group.position.set(x,0,z);
+      group.scale.setScalar(Math.max(.01,Math.min(HOME.tile,free/unit/HOME.width)));
+    });
+  }
+
+  clearHome() {
+    this.scene.remove(...this.home); this.home = null;
+    if (!this.phone) this.showCenter(true);
   }
 
   showCenter(visible) { this.compass.visible=visible; }
@@ -571,6 +619,7 @@ export class MahjongTableView {
       this.pendingUpdate = [state,selection,sortOrder];
       return;
     }
+    if (this.home) this.clearHome();
     this.snapshot=state;this.selection=selection;this.sortOrder=sortOrder;
     this.seatPositions = state.players.map((_, pid) =>
       (state.seating_order.indexOf(pid) - state.seating_order.indexOf(0) + 4) % 4);
@@ -663,6 +712,14 @@ export class MahjongTableView {
     return {x:(v.x+1)*this.width/2,y:(1-v.y)*this.height/2};
   }
 
+  /** Where a screen point falls on the table top, as [x, z]. */
+  tablePoint(x, y) {
+    const from = this.camera.position;
+    const to = new THREE.Vector3(x/this.width*2-1,1-y/this.height*2,.5).unproject(this.camera);
+    const reach = from.y/(from.y-to.y);
+    return [from.x+(to.x-from.x)*reach, from.z+(to.z-from.z)*reach];
+  }
+
   hitBoxes() {
     if (this.phone) return this.handObjects.map(({userData}) => ({...userData,...userData.hit}));
     this.scene.updateMatrixWorld(true);
@@ -682,7 +739,7 @@ export class MahjongTableView {
     const style=getComputedStyle(this.container);
     if (style.getPropertyValue('--table-mobile').trim()==='1') { this.resizePhone(style); return; }
     const leavingPhone=Boolean(this.phone);
-    if (leavingPhone) { this.phone=null; this.scaleCenter(1); this.showCenter(true); }
+    if (leavingPhone) { this.phone=null; this.scaleCenter(1); this.showCenter(!this.home); }
     this.safeFrame=null;
     const wideDesktop=this.width>950&&this.width/this.height>=1.5;
     this.zoom=wideDesktop?1.30:1.19;
@@ -782,6 +839,7 @@ export class MahjongTableView {
 
   draw() {
     if(!this.width||!this.height)return;
+    if (this.home) this.placeHome();
     this.render();
     this.onProject?.(this);
   }

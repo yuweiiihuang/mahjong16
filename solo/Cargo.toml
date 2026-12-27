@@ -1,0 +1,19 @@
+[package]
+name = "mahjong16-solo"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "mahjong16_solo"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mahjong16-engine = { path = "../engine", default-features = false }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -17,6 +17,7 @@
 
 | 想做的事 | 文件 |
 | --- | --- |
+| 製作不需伺服器的單人版 | [單人靜態版](../solo/README.md) |
 | 使用共用帳密驗證 | [Authelia 閘道](gateway.md) |
 | 了解或更換進階電腦對手 | [進階電腦對手](advanced-ai.md) |
 | 發布新版本 | [發布版本](release.md) |
@@ -35,6 +36,8 @@ flowchart TD
     web --> domain["牌局介面與牌桌設定<br>domain"]
     domain --> engine["行牌、計台、收付與場規檢查（Rust）<br>engine"]
     web --> bots["電腦玩家<br>bots"]
+    solo["瀏覽器內的單人牌桌<br>solo"] --> engine
+    browser --> solo
     web --> store["牌譜保存<br>app/hand_store.py，SQLite"]
 ```
 
