@@ -313,7 +313,7 @@ function syncProjection(view) {
 }
 // Phones line the names up along the top edge and keep every control just above the hand.
 function placePhoneOverlays(view, state) {
-  const {frame, layout:{side:row}} = view.phone, gap = 6 * frame.scale, top = view.safeFrame.top;
+  const {frame, corner, layout} = view.phone, gap = 6 * frame.scale, top = view.safeFrame.top;
   const table = document.querySelector('.table').getBoundingClientRect();
   const order = state.seating_order;
   const seats = {};
@@ -323,7 +323,6 @@ function placePhoneOverlays(view, state) {
   const width = el => el.offsetWidth * frame.scale;
   const brand = document.querySelector('.table-toolbar .brand').getBoundingClientRect();
   // The side names take the ends of the top edge; the opposite name sits left of its tiles.
-  const x = (at, z) => view.project([at, .8, z]).x;
   const left = Math.max(frame.left, brand.right - table.left) + gap;
   const menu = $('table-menu').getBoundingClientRect().left - table.left;
   const right = menu - gap;
@@ -332,13 +331,17 @@ function placePhoneOverlays(view, state) {
     seats[seat].style.left = `${start}px`; seats[seat].style.top = `${top}px`;
   }
   const actionBar = document.querySelector('.action-bar'), panel = $('ting-panel');
-  // The own name leaves the corner to the melds on the left. Buttons and the hint keep their
+  // The own name lies in the lower left corner, beside the own flowers. Buttons and the hint keep their
   // places at the lower right and may cover tiles.
   const heading = document.querySelector('.my-heading');
   const headingLeft = state.room && !state.room.started ? frame.left
-    : Math.max(frame.left, x(.65 - row.x, row.near) + gap);
+    : corner.left;
   heading.style.bottom = `${view.height - frame.handTop + 6}px`;
   heading.style.left = `${headingLeft}px`;
+  // A long name with badges goes without its picture, so it never reaches the flowers.
+  const own = $('me').firstElementChild;
+  own.classList.remove('no-avatar');
+  own.classList.toggle('no-avatar', own.offsetWidth > layout.name.width);
   const bandLeft = headingLeft + width($('me')) + gap;
   actionBar.style.top = `${frame.handTop - 10}px`;
   actionBar.style.setProperty('--band-left', `${bandLeft}px`);
@@ -1889,7 +1892,7 @@ function setTableUrl({table, room} = {}) {
 
 const tableReady = (async () => {
   try {
-    const { MahjongTableView } = await import('./table3d.js?v=wide-42');
+    const { MahjongTableView } = await import('./table3d.js?v=wide-45');
     tableView = new MahjongTableView(document.querySelector('.table'), undefined, tileFont);
     tableView.onProject = syncProjection;
     tableView.renderer.shadowMap.enabled = !compact;

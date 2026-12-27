@@ -5,7 +5,7 @@ import { RoundedBoxGeometry } from './vendor/RoundedBoxGeometry.js';
 import { loadTileImage } from './tile-images.mjs';
 import { WIND_LABELS, doorWinds } from './door-wind.mjs?v=compass-4';
 import { PHONE, fitPhoneCamera, meldTiles, phoneDiscardStart, phoneFrame, placePhoneHand,
-  placePhoneRiver, placePhoneSeat } from './phone-table.mjs?v=wide-41';
+  phoneCorner, placePhoneRiver, placePhoneSeat } from './phone-table.mjs?v=wide-43';
 
 // All seats share these physical dimensions, this table, and this camera.
 const TILE = { width: 1, height: 1.4, depth: .42, pitch: 1.045 };
@@ -742,6 +742,7 @@ export class MahjongTableView {
     this.renderer.setSize(width,height);
     this.phone.rowFar=fitPhoneCamera(this.camera,width,height,safe,frame,
       style.getPropertyValue('--table-replaying').trim()==='1');
+    this.phone.corner=phoneCorner(this.camera,width,height,frame);
     Object.assign(this.phone.camera,{right:width,top:height});
     this.phone.camera.updateProjectionMatrix();
     this.zoom=frame.scale; // overlays share one scale; the camera fit above is independent

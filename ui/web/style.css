@@ -641,6 +641,7 @@ main{height:100%;padding:0}
  .seat-person .player-info{max-width:none}
  .seat-person .player-name{max-width:5em}
  .my-heading{left:var(--phone-left,8px)}
+ .my-heading .no-avatar .avatar-wrap{display:none}
  .action-bar{left:auto;right:var(--phone-right,8px)}
  #actions{flex-wrap:nowrap}
  #actions .phone-invite{display:block}
