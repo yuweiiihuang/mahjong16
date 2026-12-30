@@ -928,114 +928,129 @@ function modal(title, content, className = '', show = true){
 }
 function showResult(snapshot = state, playerNames = names, onBack = null){
   if (away || (replay && !onBack) || reporting()) return;
-  const winner = snapshot.winner, result = snapshot.settlement;
+  const {winner, settlement: result, seat_winds: seats} = snapshot;
   const flower = {qi_qiang_yi:'七搶一', ba_xian:'八仙過海'}[result.flower_win_type];
   const title = winner === null ? '流局' : flower || (snapshot.win_source === 'TSUMO' ? '自摸' : '胡牌');
-  const seats = [...snapshot.seating_order];
-  const start = winner === null ? 0 : seats.indexOf(winner);
-  const order = [...seats.slice(start), ...seats.slice(0, start)];
-  modal(winner === null ? title : `${playerNames[winner]} ${title}`, `<p class="result-caption">第 ${snapshot.round} 局 · ${winner === null ? '本局無輸贏' : `底 ${result.base_points} · 每台 ${result.tai_points}`}</p><div id="result-summary" role="group" aria-label="四家輸贏"></div><div id="result-players" role="region" aria-label="四家結算" tabindex="0"></div><div class="result-actions"><button class="modal-primary" id="result-new">下一局　→</button></div>`, 'result-dialog');
+  const round = roundName(snapshot) || `第 ${snapshot.round} 局`;
+  const stakes = winner === null ? '' : `　底 ${result.base_points}　台 ${result.tai_points}`;
+  modal(winner === null ? title : `${playerNames[winner]} ${title}`, `
+    <span class="result-caption">${escapeHtml(round + stakes)}</span>
+    <div id="result-tiles" class="result-tiles" role="group"></div>
+    <div class="result-board">
+      <div id="result-scoring"></div>
+      <div id="result-players" role="group" aria-label="四家結算">
+        <div class="result-columns"><span>本局</span><span>累積</span></div>
+      </div>
+    </div>
+    <div class="result-actions"><button id="result-new"></button></div>`, 'result-dialog');
+
   const door = doorWinds(snapshot);
+  const rows = new Map();
+  function select(pid) {
+    for (const [id, row] of rows) row.setAttribute('aria-pressed', String(id === pid));
+    const rack = $('result-tiles');
+    rack.setAttribute('aria-label', `${playerNames[pid]}的牌`);
+    renderResultTiles(rack, snapshot, pid, title);
+    $('result-scoring').innerHTML = pid === winner ? resultAwards(result) :
+      '<div class="result-viewing"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12Q12 -3 23 12Q12 27 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>查看手牌中</div>';
+  }
+  const order = [...snapshot.seating_order].sort((a,b) =>
+    winds.indexOf(WIND_LABELS[seats[a]]) - winds.indexOf(WIND_LABELS[seats[b]]));
   for (const pid of order) {
-    const player = snapshot.final_hands?.[pid];
-    const card = document.createElement('section');
-    card.className = `result-player${pid === winner ? ' result-winner' : ''}`;
-    card.setAttribute('data-wind', snapshot.seat_winds[pid]);
-    const header = document.createElement('div'); header.className = 'result-player-heading';
+    const row = document.createElement('button');
     const name = escapeHtml(playerNames[pid]);
-    // The large wind is the fixed seat, as on the table; this hand's door wind scores, so it is spelled out.
-    const wind = WIND_LABELS[snapshot.seat_winds[pid]] ?? '', doorWind = WIND_LABELS[door?.[pid]];
-    header.innerHTML = `<div class="result-identity"><span class="result-wind"${wind ? ` aria-label="座位${wind}"` : ''}>${wind}</span><div class="result-person"><div class="result-name-line"><strong title="${name}">${name}</strong>${pid === 0 ? '<span class="result-self">你</span>' : ''}</div><span class="result-status">${snapshot.dealer === pid ? '<span class="dealer">莊家</span>' : ''}${doorWind ? `<span class="result-door">門風${doorWind}</span>` : ''}${pid === winner ? '<span class="result-badge">胡牌</span>' : ''}${pid === result.payer ? '<span class="result-payer">放槍</span>' : ''}</span></div></div>`;
-    const points = document.createElement('div'); points.className = 'result-points';
-    for (const [label, value] of [['本局', result.payments[pid]], ['累積', snapshot.totals[pid]]]) {
-      const amount = document.createElement('span');
-      const caption = document.createElement('small'); caption.textContent = label;
-      const number = document.createElement('strong');
-      number.textContent = `${label === '本局' && value > 0 ? '+' : ''}${value}`;
-      if (label === '本局') number.className = value > 0 ? 'points-positive' : value < 0 ? 'points-negative' : '';
-      amount.append(caption, number); points.append(amount);
-    }
-    header.append(points); card.append(header);
-    const total = document.createElement('div');
-    total.className = `result-total${pid === winner ? ' result-winner' : ''}`;
-    total.setAttribute('data-wind', snapshot.seat_winds[pid]);
-    const notes = [pid === 0 && '你', pid === winner && '胡牌', pid === result.payer && '放槍'].filter(Boolean);
+    const wind = WIND_LABELS[seats[pid]] || '';
     const net = result.payments[pid];
-    total.innerHTML = `<span class="result-total-name"><b>${name}</b>${notes.length ? `<i>${notes.join('・')}</i>` : ''}</span><strong class="${net > 0 ? 'points-positive' : net < 0 ? 'points-negative' : ''}">${net > 0 ? '+' : ''}${net}</strong><small>累積 ${snapshot.totals[pid]}</small>`;
-    $('result-summary').append(total);
-    const tiles = document.createElement('div'); tiles.className = 'result-tiles';
-    const handRun = document.createElement('div'); handRun.className = 'result-hand-run';
-    const melds = player?.melds ?? snapshot.players[pid].melds.filter(m => m.tiles.every(id => id !== null));
-    const meldOrder = sortHand(melds.map(m => Math.min(...m.tiles)), sortOrder);
-    const sortedMelds = [...melds].sort((a, b) =>
-      meldOrder.indexOf(Math.min(...a.tiles)) - meldOrder.indexOf(Math.min(...b.tiles)));
-    const addGroup = (ids, kind, label) => {
-      if (!ids.length) return;
-      const group = document.createElement('div'); group.className = `result-group result-${kind}`;
-      group.setAttribute('role', 'group'); group.setAttribute('aria-label', label); group.title = label;
-      for (const id of ids) {
-        const face = tile(id);
-        if (kind === 'flowers' && pid === winner && id === snapshot.win_tile) face.classList.add('result-winning-tile');
-        group.append(face);
-      }
-      (['concealed','drawn','winning'].includes(kind) ? handRun : tiles).append(group);
-    };
-    if (player) {
-      addGroup([...player.flowers].sort((a, b) => a - b), 'flowers', '花牌');
-      for (const meld of sortedMelds) addGroup(sortHand(meld.tiles, sortOrder), 'meld', labels[meld.type] || meld.type);
-      addGroup(sortHand(player.hand, sortOrder), 'concealed', '手牌');
-      const winning = pid === winner && snapshot.win_tile !== null
-        && !(result.flower_win_type && player.flowers.includes(snapshot.win_tile));
-      if (player.drawn !== null && (!winning || player.drawn !== snapshot.win_tile)) addGroup([player.drawn], 'drawn', '摸牌');
-      if (winning) addGroup([snapshot.win_tile], 'winning', title);
-    } else {
-      // Older running tables can still show the previously available winner tiles.
-      addGroup([...(pid === winner && result.flower_win_type ? snapshot.winning_hand || [] : snapshot.players[pid].flowers)].sort((a, b) => a - b), 'flowers', '花牌');
-      for (const meld of sortedMelds) addGroup(sortHand(meld.tiles, sortOrder), 'meld', labels[meld.type]);
-      if (pid === winner && !result.flower_win_type) addGroup(sortHand(snapshot.winning_hand || [], sortOrder), 'concealed', '手牌');
-    }
-    if (handRun.children.length) tiles.append(handRun);
-    card.append(tiles);
-    if (pid === winner || (winner !== null && pid === snapshot.dealer && result.payments[pid] < 0)) {
-      const expandable = pid === winner
-        ? result.tai > 0 && result.breakdown.length > 0 : result.payments[pid] < 0;
-      const details = document.createElement(expandable ? 'details' : 'div');
-      details.className = 'result-scoring';
-      if (pid === winner && expandable) details.open = true;
-      const summary = document.createElement(expandable ? 'summary' : 'span');
-      const streak = snapshot.dealer_streak || 0, cap = result.tai_cap ?? Infinity;
-      const counted = Math.min(result.tai, cap);
-      const dealerTai = Math.min(result.tai + 2 * streak + 1, cap) - counted;
-      summary.textContent = pid === winner ? `胡牌 ${result.tai} 台${counted < result.tai ? `，上限 ${cap} 台` : ''}`
-        : `莊・連 ${streak}　${result.payments[pid] < 0 ? `加 ${dealerTai} 台` : '本局未收付'}`;
-      details.append(summary);
-      const addScore = (label, value) => {
-        const row = document.createElement('div'); row.className = 'score-row';
-        const caption = document.createElement('span'); caption.textContent = label;
-        const amount = document.createElement('strong'); amount.textContent = value;
-        row.append(caption, amount); details.append(row);
-      };
-      if (pid === winner && expandable) {
-        for (const item of result.breakdown) addScore(item.label, `${item.points} 台`);
-      } else if (result.payments[pid] < 0) {
-        const basic = result.base_points + counted * result.tai_points;
-        const payment = -result.payments[pid];
-        addScore('基本收付', `${basic}`);
-        addScore(`莊家加台　${dealerTai} × ${result.tai_points}`, `${payment - basic}`);
-        addScore(`付給 ${playerNames[winner]}`, `${payment}`);
-      }
-      card.append(details);
-    }
-    $('result-players').append(card);
+    const streak = snapshot.dealer_streak || 0;
+    const tags = [];
+    if (pid === snapshot.dealer) tags.push(`<small>莊${streak ? '×' + (2 * streak + 1) : ''}</small>`);
+    if (door?.[pid] === 'E') tags.push('<small class="result-door">開</small>');
+    if (pid === winner) tags.push(`<small class="result-badge">${snapshot.win_source === 'TSUMO' ? '自摸' : '胡牌'}</small>`);
+    if (pid === result.payer) tags.push('<small class="result-payer">放槍</small>');
+    const role = [pid === 0 && '本人', playerNames[pid], '座位' + wind,
+      door && '門風' + WIND_LABELS[door[pid]]].filter(Boolean).join('，');
+    row.className = 'result-player' + (pid === winner ? ' result-winner' : '') + (pid === 0 ? ' result-self' : '');
+    row.setAttribute('data-wind', seats[pid]);
+    row.setAttribute('aria-controls', 'result-tiles result-scoring');
+    row.innerHTML = `<span class="result-wind">${wind}</span>
+      <span class="result-person"><span title="${escapeHtml(role)}" aria-label="${escapeHtml(role)}">${name}</span>${tags.join('')}</span>
+      <span class="${net > 0 ? 'points-positive' : net < 0 ? 'points-negative' : ''}">${net > 0 ? '+' : ''}${net}</span>
+      <span>${snapshot.totals[pid]}</span>`;
+    row.onclick = () => select(pid);
+    rows.set(pid, row);
+    $('result-players').append(row);
   }
+  select(winner ?? 0);
+  const next = $('result-new');
   if (onBack) {
-    $('result-new').textContent = '返回紀錄';
-    $('result-new').onclick = onBack;
-    return;
+    next.className = 'result-return';
+    next.textContent = '返回紀錄';
+    next.onclick = onBack;
+  } else {
+    next.className = 'result-advance';
+    updateNextHand(snapshot.room);
+    next.onclick = () => newGame(true);
   }
-  $('result-new').disabled = !!snapshot.room && !snapshot.room.host;
-  if (snapshot.room && !snapshot.room.host) $('result-new').textContent = '等待房主開啟下一局';
-  $('result-new').onclick = () => newGame(true);
+}
+
+function updateNextHand(room) {
+  const next = $('result-new');
+  next.disabled = !!room && !room.host;
+  if (next.disabled) next.textContent = '等待房主';
+  else next.innerHTML = '下一局<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>';
+}
+
+function resultAwards(result) {
+  const items = result.breakdown || [];
+  const limit = result.tai_cap != null && result.tai > result.tai_cap ? `（上限 ${result.tai_cap} 台）` : '';
+  const lines = items.map(item =>
+    `<div>${escapeHtml(item.label)}<span>${item.points} 台</span></div>`).join('');
+  return `<div class="result-label">台型</div>
+    <div class="result-awards${items.length > 4 ? ' many' : ''}">${lines}</div>
+    <div class="result-sum">合計<strong>${result.tai} 台${limit}</strong></div>`;
+}
+
+function renderResultTiles(rack, snapshot, pid, title) {
+  const player = snapshot.final_hands?.[pid];
+  const won = pid === snapshot.winner;
+  const flowerWin = snapshot.settlement.flower_win_type;
+  const last = won ? snapshot.win_tile : null;
+  const groups = [];
+  let columns = 0;
+  function add(ids, kind, label) {
+    if (!ids.length) return;
+    const group = document.createElement('div');
+    group.className = 'result-group ' + kind;
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', label);
+    group.title = label;
+    for (const id of ids) {
+      const face = tile(id);
+      if (kind === 'flowers' && id === last) face.classList.add('result-winning-tile');
+      group.append(face);
+    }
+    columns += kind === 'kong' || kind === 'concealed-kong' ? 3 : ids.length;
+    groups.push(group);
+  }
+  // Older snapshots may contain only the winner's hand and public tiles.
+  const flowers = player?.flowers ?? (won && flowerWin ? snapshot.winning_hand : snapshot.players[pid].flowers);
+  add([...(flowers || [])].sort((a,b) => a-b), 'flowers', '花牌');
+  const melds = player?.melds ?? snapshot.players[pid].melds.filter(m => m.tiles.every(id => id !== null));
+  const order = sortHand(melds.map(m => Math.min(...m.tiles)), sortOrder);
+  for (const meld of [...melds].sort((a,b) =>
+    order.indexOf(Math.min(...a.tiles)) - order.indexOf(Math.min(...b.tiles)))) {
+    const kind = meld.type === 'ANGANG' ? 'concealed-kong' : meld.tiles.length === 4 ? 'kong' : 'meld';
+    add(sortHand(meld.tiles, sortOrder), kind, labels[meld.type] || meld.type);
+  }
+  const hand = player?.hand ?? (won && !flowerWin ? snapshot.winning_hand : []);
+  add(sortHand(hand || [], sortOrder), 'hand', '手牌');
+  if (player?.drawn != null && player.drawn !== last) add([player.drawn], 'drawn', '摸牌');
+  if (player && last != null && !flowers?.includes(last)) add([last], 'winning', title);
+  rack.replaceChildren(...groups);
+  const gap = groups.length > 3 ? 1.12 : 1.9;
+  const available = 97 - gap * (groups.length - 1) - 0.18 * (columns - groups.length);
+  rack.style.setProperty('--rack-gap', gap + 'cqw');
+  rack.style.setProperty('--face', Math.min(5.05, available / Math.max(1, columns)) + 'cqw');
 }
 let settingsCloseGuard = null, settingsClosePrompt = null, settingsSelectCleanup = null;
 function requestModalClose(action = null) {
@@ -1854,8 +1869,11 @@ async function pollRoom(generation) {
         }
         if (!roomMode || generation !== pollGeneration) return;
         if (replay) continue;
-        if (state.done && (!old.done || old.room.host !== state.room.host)) showResult();
-        else if (old.done && !state.done && !reporting()) $('modal').close();
+        if (state.done && !old.done) showResult();
+        else if (state.done && old.room.host !== state.room.host &&
+                 $('modal').open && $('result-new')?.className === 'result-advance') {
+          updateNextHand(state.room);
+        } else if (old.done && !state.done && !reporting()) $('modal').close();
       }
     } catch (error) {
       if (!roomMode || generation !== pollGeneration) return;

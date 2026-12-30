@@ -13,7 +13,7 @@ export async function checkResultFocus(tab) {
   await tab.pressKey(null, 'Tab');
   await tab.getAXState({emit:false});
   assert.notEqual((await read()).activeWidth, '0px', 'keyboard focus must remain visible');
-  await tab.playwright.locator('.result-winner .result-scoring summary').click();
+  await tab.playwright.locator('.result-player.result-winner').click();
   await tab.getAXState({emit:false});
   assert.equal((await read()).activeOutline, 'none', 'pointer focus must not leave a ring');
   await tab.pressKey(null, 'Tab');
