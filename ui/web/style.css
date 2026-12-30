@@ -315,7 +315,13 @@ dialog{max-height:85dvh;overflow-y:auto}
   .result-dialog .close{top:6px}
   .result-tiles{margin:5px 0}
 }
-@media(max-width:600px){
+@media(max-width:600px) and (orientation:landscape){
+  .result-board{font-size:14px}
+  .result-caption,.result-person small,.result-sum strong{font-size:12px}
+  .result-dialog h2{font-size:18px}
+  #result-new{min-width:6em}
+}
+@media(max-width:600px) and (orientation:portrait){
   .result-dialog #modal-content{display:block}
   .result-caption{padding:0}
   .result-board{grid-template-columns:100%}

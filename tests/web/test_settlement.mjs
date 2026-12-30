@@ -93,14 +93,35 @@ test('viewer sorting, exposed kong and missing opener in older records', () => {
 
 test('flower wins display the decisive flower once and mark the payer for seven robbing one', () => {
   for(const kind of ['ba_xian','qi_qiang_yi']){
-    const {elements,state,ctx}=settlementView('TSUMO',kind);
+    const robbed = kind === 'qi_qiang_yi';
+    const {elements,state,ctx}=settlementView(robbed ? 'RON' : 'TSUMO',kind);
+    state.final_hands[2].flowers = [35,36,37,38,39,40,41];
+    state.final_hands[robbed ? 1 : 2].flowers.push(34);
     state.final_hands[2].drawn=null;
     state.win_tile=34;
-    state.settlement.payer=kind==='qi_qiang_yi'?1:null;
+
     ctx.showResult();
     assert.equal(groups(elements).flat().filter(id=>id===34).length,1);
-    assert.equal(elements['result-players'].children[0].innerHTML.includes('>放槍<'),kind==='qi_qiang_yi');
+    const payer = elements['result-players'].children[0];
+    assert.equal(payer.innerHTML.includes('>放槍<'),robbed);
+    if (robbed) {
+      assert.deepEqual(groups(elements).at(-1),[34]);
+      payer.onclick();
+      assert.deepEqual(groups(elements)[0],[34]);
+    }
   }
+});
+
+test('the dealer share alone can exceed the cap on a non-dealer self draw',()=>{
+  const {elements,state,ctx}=settlementView();
+  state.dealer_streak=1;
+  Object.assign(state.settlement,{tai:3,tai_cap:4,payments:[-160,-180,500,-160]});
+  ctx.showResult();
+  assert.match(elements['result-scoring'].innerHTML,/3 台.*上限 4 台/);
+  state.dealer=state.winner;
+  state.settlement.payments=[-160,-160,480,-160];
+  ctx.showResult();
+  assert.doesNotMatch(elements['result-scoring'].innerHTML,/上限/);
 });
 
 test('dealer streak, capped awards, zero tai and draws keep separate meanings',()=>{
@@ -111,6 +132,7 @@ test('dealer streak, capped awards, zero tai and draws keep separate meanings',(
   ctx.showResult();
   assert.match(elements['result-players'].children[0].innerHTML,/莊×5.*放槍.*-180/s);
   assert.match(score.innerHTML,/9 台.*上限 4 台/);
+  state.dealer_streak=0;
   state.settlement.tai=0;
   ctx.showResult();
   assert.match(score.innerHTML,/合計.*0 台/);

@@ -946,12 +946,13 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
 
   const door = doorWinds(snapshot);
   const rows = new Map();
+  const dealerTai = 2 * (snapshot.dealer_streak || 0) + 1;
   function select(pid) {
     for (const [id, row] of rows) row.setAttribute('aria-pressed', String(id === pid));
     const rack = $('result-tiles');
     rack.setAttribute('aria-label', `${playerNames[pid]}的牌`);
     renderResultTiles(rack, snapshot, pid, title);
-    $('result-scoring').innerHTML = pid === winner ? resultAwards(result) :
+    $('result-scoring').innerHTML = pid === winner ? resultAwards(result, result.payments[snapshot.dealer] < 0 ? dealerTai : 0) :
       '<div class="result-viewing"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M1 12Q12 -3 23 12Q12 27 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>查看手牌中</div>';
   }
   const order = [...snapshot.seating_order].sort((a,b) =>
@@ -961,9 +962,8 @@ function showResult(snapshot = state, playerNames = names, onBack = null){
     const name = escapeHtml(playerNames[pid]);
     const wind = WIND_LABELS[seats[pid]] || '';
     const net = result.payments[pid];
-    const streak = snapshot.dealer_streak || 0;
     const tags = [];
-    if (pid === snapshot.dealer) tags.push(`<small>莊${streak ? '×' + (2 * streak + 1) : ''}</small>`);
+    if (pid === snapshot.dealer) tags.push(`<small>莊${dealerTai > 1 ? '×' + dealerTai : ''}</small>`);
     if (door?.[pid] === 'E') tags.push('<small class="result-door">開</small>');
     if (pid === winner) tags.push(`<small class="result-badge">${snapshot.win_source === 'TSUMO' ? '自摸' : '胡牌'}</small>`);
     if (pid === result.payer) tags.push('<small class="result-payer">放槍</small>');
@@ -1000,9 +1000,9 @@ function updateNextHand(room) {
   else next.innerHTML = '下一局<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg>';
 }
 
-function resultAwards(result) {
+function resultAwards(result, payingDealerTai) {
   const items = result.breakdown || [];
-  const limit = result.tai_cap != null && result.tai > result.tai_cap ? `（上限 ${result.tai_cap} 台）` : '';
+  const limit = result.tai_cap != null && result.tai + payingDealerTai > result.tai_cap ? `（上限 ${result.tai_cap} 台）` : '';
   const lines = items.map(item =>
     `<div>${escapeHtml(item.label)}<span>${item.points} 台</span></div>`).join('');
   return `<div class="result-label">台型</div>
